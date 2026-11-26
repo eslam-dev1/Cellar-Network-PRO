@@ -37,4 +37,6 @@
     <string name="cd_widget_speed">测速图标</string>
     <string name="field_test_mode_title">工程模式 (Field Test)</string>
     <string name="field_test_mode_subtitle">基站、带宽与运营商的实时射频工程详情</string>
+    <string name="ai_analyst_title">AI 网络智能分析师</string>
+    <string name="ai_analyst_subtitle">通过 AI 实时分析网络性能、信号质量并提供智能优化建议</string>
 </resources>

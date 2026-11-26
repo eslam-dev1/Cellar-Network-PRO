@@ -5,9 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,14 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SignalCellularAlt
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -45,8 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.network.NetworkTelemetrySnapshot
 import com.example.data.network.SignalQuality
-import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.i18n.appStrings
 import com.example.ui.theme.LocalTelemetryColors
+import com.example.ui.theme.tabularMono
 
 @Composable
 fun CellularSignalMonitorPanel(
@@ -54,6 +47,7 @@ fun CellularSignalMonitorPanel(
     modifier: Modifier = Modifier
 ) {
     val telemetryColors = LocalTelemetryColors.current
+    val s = appStrings()
     val qualityColor = when (snapshot.signalQuality) {
         SignalQuality.EXCELLENT -> telemetryColors.excellent
         SignalQuality.GOOD -> telemetryColors.good
@@ -62,202 +56,160 @@ fun CellularSignalMonitorPanel(
         SignalQuality.NONE -> MaterialTheme.colorScheme.outline
     }
 
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("cellular_signal_monitor_card"),
+    NocHudCard(
+        modifier = modifier.testTag("cellular_signal_monitor_card"),
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, qualityColor.copy(alpha = 0.45f))
+        borderColor = qualityColor.copy(alpha = 0.45f),
+        accentBarColor = qualityColor
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
+        NocSectionHeader(
+            title = s.signalMonitorTitle,
+            subtitle = "${snapshot.signalSourceLabel} • ${snapshot.cellularTechLabel}",
+            icon = Icons.Rounded.SignalCellularAlt,
+            iconTint = qualityColor,
+            trailing = {
+                NocStatusPill(
+                    text = "${snapshot.signalQuality.localizedLabel(s)} • ${snapshot.signalQualityPercent}%",
+                    color = qualityColor,
+                    showDot = true,
+                    isMono = true
+                )
+            }
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Primary dBm Readout + Animated 4-Bar Cellular Meter
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Top Header Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.SignalCellularAlt,
-                        contentDescription = null,
-                        tint = qualityColor
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column {
-                        Text(
-                            text = "مراقب قوة الإشارة الحية (dBm)",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "${snapshot.signalSourceLabel} • ${snapshot.cellularTechLabel}",
-                            fontFamily = JetBrainsMonoFontFamily,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = qualityColor.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, qualityColor.copy(alpha = 0.45f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(qualityColor)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "${snapshot.signalQuality.arabicLabel} • ${snapshot.signalQualityPercent}%",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = qualityColor
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Primary dBm Readout + Animated 4-Bar Cellular Meter
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            text = snapshot.signalDbm?.toString() ?: "--",
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 38.sp,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.testTag("signal_dbm_readout")
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "dBm",
-                            fontFamily = JetBrainsMonoFontFamily,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = qualityColor,
-                            modifier = Modifier.padding(bottom = 6.dp)
-                        )
-                    }
+            Column {
+                Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        text = "${snapshot.carrierName} • مستوى الإشارة ${snapshot.signalLevel}/4",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = snapshot.signalDbm?.toString() ?: "--",
+                        style = MaterialTheme.typography.displaySmall.tabularMono().copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 40.sp,
+                            lineHeight = 44.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.testTag("signal_dbm_readout")
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "dBm",
+                        style = MaterialTheme.typography.titleMedium.tabularMono(),
+                        color = qualityColor,
+                        modifier = Modifier.padding(bottom = 6.dp)
                     )
                 }
-
-                SignalBarsIndicator(
-                    level = snapshot.signalLevel,
-                    activeColor = qualityColor
+                Text(
+                    text = "${snapshot.carrierName} • ${s.signalLevelOutOf4} ${snapshot.signalLevel}/4",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // dBm Spectrum Reference Scale Bar
-            DbmReferenceScaleBar(
-                signalDbm = snapshot.signalDbm,
-                markerColor = qualityColor
+            SignalBarsIndicator(
+                level = snapshot.signalLevel,
+                activeColor = qualityColor
             )
+        }
 
-            Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-            // Session Min / Avg / Max Stats
+        // dBm Spectrum Reference Scale Bar
+        DbmReferenceScaleBar(
+            signalDbm = snapshot.signalDbm,
+            markerColor = qualityColor
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Session Min / Avg / Max Stats
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            NocKpiTile(
+                label = s.signalMinLabel,
+                value = snapshot.signalMinDbm?.let { "$it dBm" } ?: "--",
+                valueColor = telemetryColors.poor,
+                borderColor = telemetryColors.poor.copy(alpha = 0.28f),
+                centered = true,
+                modifier = Modifier.weight(1f)
+            )
+            NocKpiTile(
+                label = s.signalAvgLabel,
+                value = snapshot.signalAvgDbm?.let { "$it dBm" } ?: "--",
+                valueColor = telemetryColors.good,
+                borderColor = telemetryColors.good.copy(alpha = 0.28f),
+                centered = true,
+                modifier = Modifier.weight(1f)
+            )
+            NocKpiTile(
+                label = s.signalMaxLabel,
+                value = snapshot.signalMaxDbm?.let { "$it dBm" } ?: "--",
+                valueColor = telemetryColors.excellent,
+                borderColor = telemetryColors.excellent.copy(alpha = 0.28f),
+                centered = true,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // Radio Metrics Pills (RSRP / RSRQ / SNR / ASU / CQI)
+        val radioMetrics = buildList {
+            snapshot.rsrpDbm?.let { add("RSRP" to "$it dBm") }
+            snapshot.rsrqDb?.let { add("RSRQ" to "$it dB") }
+            snapshot.snrDb?.let { add("SNR" to "$it dB") }
+            snapshot.signalAsu?.let { add("ASU" to "$it") }
+            snapshot.cqi?.let { add("CQI" to "$it") }
+        }
+        if (radioMetrics.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                SignalStatBox(
-                    label = "الأدنى (Min)",
-                    value = snapshot.signalMinDbm?.let { "$it dBm" } ?: "--",
-                    accent = telemetryColors.poor,
-                    modifier = Modifier.weight(1f)
-                )
-                SignalStatBox(
-                    label = "المتوسط (Avg)",
-                    value = snapshot.signalAvgDbm?.let { "$it dBm" } ?: "--",
-                    accent = telemetryColors.good,
-                    modifier = Modifier.weight(1f)
-                )
-                SignalStatBox(
-                    label = "الأعلى (Max)",
-                    value = snapshot.signalMaxDbm?.let { "$it dBm" } ?: "--",
-                    accent = telemetryColors.excellent,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            // Radio Metrics Pills (RSRP / RSRQ / SNR / ASU / CQI)
-            val radioMetrics = buildList {
-                snapshot.rsrpDbm?.let { add("RSRP" to "$it dBm") }
-                snapshot.rsrqDb?.let { add("RSRQ" to "$it dB") }
-                snapshot.snrDb?.let { add("SNR" to "$it dB") }
-                snapshot.signalAsu?.let { add("ASU" to "$it") }
-                snapshot.cqi?.let { add("CQI" to "$it") }
-            }
-            if (radioMetrics.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    radioMetrics.forEach { (k, v) ->
-                        Surface(
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh
+                radioMetrics.forEach { (k, v) ->
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp),
+                        color = telemetryColors.hudPanel,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = k,
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = v,
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
+                            Text(
+                                text = k,
+                                style = MaterialTheme.typography.labelSmall.tabularMono(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = v,
+                                style = MaterialTheme.typography.labelSmall.tabularMono().copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Live 60-Second dBm Stability Chart
-            SignalLastMinuteChart(
-                samples = snapshot.signalSamplesLastMinute,
-                referenceNowMillis = snapshot.lastUpdatedMillis,
-                stabilityPercent = snapshot.signalStabilityPercent,
-                swingDbm = snapshot.signalSwingDbm,
-                lineColor = qualityColor
-            )
         }
+
+        NocHairlineDivider(verticalPadding = 12.dp)
+
+        // Live 60-Second dBm Stability Chart
+        SignalLastMinuteChart(
+            samples = snapshot.signalSamplesLastMinute,
+            referenceNowMillis = snapshot.lastUpdatedMillis,
+            stabilityPercent = snapshot.signalStabilityPercent,
+            swingDbm = snapshot.signalSwingDbm,
+            lineColor = qualityColor
+        )
     }
 }
 
@@ -269,11 +221,12 @@ fun SignalBarsIndicator(
 ) {
     val inactiveColor = MaterialTheme.colorScheme.outlineVariant
     val clampedLevel = level.coerceIn(0, 4)
+    val s = appStrings()
 
     Canvas(
         modifier = modifier
             .size(width = 56.dp, height = 42.dp)
-            .semantics { contentDescription = "مستوى الإشارة $clampedLevel من 4" }
+            .semantics { contentDescription = "${s.signalLevelOutOf4} $clampedLevel / 4" }
     ) {
         val barCount = 4
         val gap = 4.dp.toPx()
@@ -301,6 +254,7 @@ fun DbmReferenceScaleBar(
     modifier: Modifier = Modifier
 ) {
     val telemetryColors = LocalTelemetryColors.current
+    val s = appStrings()
     val targetFraction = if (signalDbm != null) {
         ((signalDbm + 130f) / 75f).coerceIn(0.02f, 0.98f)
     } else 0.02f
@@ -317,7 +271,7 @@ fun DbmReferenceScaleBar(
                 .fillMaxWidth()
                 .height(18.dp)
         ) {
-            val barHeight = 8.dp.toPx()
+            val barHeight = 7.dp.toPx()
             val barTop = (size.height - barHeight) / 2f
             drawRoundRect(
                 brush = Brush.horizontalGradient(
@@ -352,55 +306,19 @@ fun DbmReferenceScaleBar(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "-130 dBm (ضعيفة)",
-                fontFamily = JetBrainsMonoFontFamily,
-                style = MaterialTheme.typography.labelSmall,
+                text = s.scalePoor,
+                style = MaterialTheme.typography.labelSmall.tabularMono(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "-95 dBm (جيدة)",
-                fontFamily = JetBrainsMonoFontFamily,
-                style = MaterialTheme.typography.labelSmall,
+                text = s.scaleGood,
+                style = MaterialTheme.typography.labelSmall.tabularMono(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "-55 dBm (ممتازة)",
-                fontFamily = JetBrainsMonoFontFamily,
-                style = MaterialTheme.typography.labelSmall,
+                text = s.scaleExcellent,
+                style = MaterialTheme.typography.labelSmall.tabularMono(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun SignalStatBox(
-    label: String,
-    value: String,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = accent.copy(alpha = 0.1f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.3f))
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = value,
-                fontFamily = JetBrainsMonoFontFamily,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = accent
             )
         }
     }

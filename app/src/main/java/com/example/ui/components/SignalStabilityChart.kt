@@ -44,8 +44,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.network.SignalSample
-import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.i18n.appStrings
 import com.example.ui.theme.LocalTelemetryColors
+import com.example.ui.theme.tabularMono
 import kotlin.math.abs
 
 @Composable
@@ -58,8 +59,9 @@ fun SignalLastMinuteChart(
     modifier: Modifier = Modifier
 ) {
     val telemetryColors = LocalTelemetryColors.current
-    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
     val surfaceColor = MaterialTheme.colorScheme.surface
+    val s = appStrings()
 
     val stabilityColor = when {
         stabilityPercent >= 85 -> telemetryColors.excellent
@@ -68,10 +70,10 @@ fun SignalLastMinuteChart(
         else -> telemetryColors.poor
     }
     val stabilityLabel = when {
-        stabilityPercent >= 85 -> "مستقرة جداً"
-        stabilityPercent >= 65 -> "مستقرة"
-        stabilityPercent >= 45 -> "متقلبة قليلاً"
-        else -> "تذبذب مرتفع"
+        stabilityPercent >= 85 -> s.chart60sVeryStable
+        stabilityPercent >= 65 -> s.chart60sStable
+        stabilityPercent >= 45 -> s.chart60sSlightlyUnstable
+        else -> s.chart60sHighFluctuation
     }
 
     var selectedSample by remember(samples) { mutableStateOf<SignalSample?>(null) }
@@ -83,32 +85,25 @@ fun SignalLastMinuteChart(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "مراقبة الاستقرار — الدقيقة الأخيرة (60 ثانية)",
+                    text = s.chart60sTitle,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "مدى التذبذب: ±$swingDbm dBm • ${samples.size} قراءة",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    style = MaterialTheme.typography.labelSmall,
+                    text = "${s.chart60sSwing} ±$swingDbm dBm • ${samples.size} ${s.chart60sReadings}",
+                    style = MaterialTheme.typography.labelSmall.tabularMono(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = stabilityColor.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, stabilityColor.copy(alpha = 0.45f))
-            ) {
-                Text(
-                    text = "$stabilityLabel • $stabilityPercent%",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = stabilityColor,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            }
+            NocStatusPill(
+                text = "$stabilityLabel • $stabilityPercent%",
+                color = stabilityColor,
+                showDot = true,
+                isMono = true
+            )
         }
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -119,7 +114,7 @@ fun SignalLastMinuteChart(
             val secondsAgo = ((referenceNowMillis - activeSample.timestampMillis) / 1000L).coerceIn(0L, 60L)
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = telemetryColors.hudPanel,
                 border = BorderStroke(1.dp, lineColor.copy(alpha = 0.5f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -131,14 +126,13 @@ fun SignalLastMinuteChart(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "القراءة المحددة: ${activeSample.dbm} dBm",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        text = "${s.chart60sSelectedReading} ${activeSample.dbm} dBm",
+                        style = MaterialTheme.typography.labelSmall.tabularMono().copy(fontWeight = FontWeight.Bold),
                         color = lineColor
                     )
                     Text(
-                        text = if (secondsAgo == 0L) "الآن" else "منذ $secondsAgo ثانية",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = if (secondsAgo == 0L) s.now else "$secondsAgo ${s.chart60sSecondsAgo}",
+                        style = MaterialTheme.typography.labelSmall.tabularMono(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -147,17 +141,21 @@ fun SignalLastMinuteChart(
         }
 
         if (samples.isEmpty()) {
-            Box(
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = telemetryColors.hudPanel,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(165.dp),
-                contentAlignment = Alignment.Center
+                    .height(165.dp)
             ) {
-                Text(
-                    text = "جارٍ تجميع قراءات الإشارة من TelephonyManager للدقيقة الأخيرة...",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = s.chart60sCollecting,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             return
         }
@@ -169,236 +167,242 @@ fun SignalLastMinuteChart(
             val yTicks = listOf(-50, -70, -90, -110, -130)
             val windowStartMs = referenceNowMillis - 60_000L
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(175.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = telemetryColors.hudPanel,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                // Y-Axis dBm Labels
-                Column(
-                    modifier = Modifier
-                        .width(42.dp)
-                        .height(165.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                    horizontalAlignment = Alignment.End
-                ) {
-                    yTicks.forEach { tick ->
-                        Text(
-                            text = "$tick",
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(170.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Y-Axis dBm Labels
+                        Column(
+                            modifier = Modifier
+                                .width(38.dp)
+                                .height(160.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            yTicks.forEach { tick ->
+                                Text(
+                                    text = "$tick",
+                                    style = MaterialTheme.typography.labelSmall.tabularMono().copy(fontSize = 10.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
 
-                Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
 
-                // Interactive Canvas Plot
-                Canvas(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                        .testTag("signal_60s_chart")
-                        .semantics { contentDescription = "رسم بياني لحظي لقوة الإشارة خلال الدقيقة الأخيرة" }
-                        .pointerInput(samples, referenceNowMillis) {
-                            detectTapGestures(
-                                onPress = { offset ->
-                                    selectedSample = findNearestSample(
-                                        touchX = offset.x,
-                                        canvasWidth = size.width.toFloat(),
-                                        samples = samples,
-                                        windowStartMs = windowStartMs
+                        // Interactive Canvas Plot
+                        Canvas(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .testTag("signal_60s_chart")
+                                .semantics { contentDescription = s.chart60sTitle }
+                                .pointerInput(samples, referenceNowMillis) {
+                                    detectTapGestures(
+                                        onPress = { offset ->
+                                            selectedSample = findNearestSample(
+                                                touchX = offset.x,
+                                                canvasWidth = size.width.toFloat(),
+                                                samples = samples,
+                                                windowStartMs = windowStartMs
+                                            )
+                                            tryAwaitRelease()
+                                            selectedSample = null
+                                        }
                                     )
-                                    tryAwaitRelease()
-                                    selectedSample = null
                                 }
-                            )
-                        }
-                        .pointerInput(samples, referenceNowMillis) {
-                            detectDragGestures(
-                                onDragStart = { offset ->
-                                    selectedSample = findNearestSample(
-                                        touchX = offset.x,
-                                        canvasWidth = size.width.toFloat(),
-                                        samples = samples,
-                                        windowStartMs = windowStartMs
+                                .pointerInput(samples, referenceNowMillis) {
+                                    detectDragGestures(
+                                        onDragStart = { offset ->
+                                            selectedSample = findNearestSample(
+                                                touchX = offset.x,
+                                                canvasWidth = size.width.toFloat(),
+                                                samples = samples,
+                                                windowStartMs = windowStartMs
+                                            )
+                                        },
+                                        onDrag = { change, _ ->
+                                            selectedSample = findNearestSample(
+                                                touchX = change.position.x,
+                                                canvasWidth = size.width.toFloat(),
+                                                samples = samples,
+                                                windowStartMs = windowStartMs
+                                            )
+                                        },
+                                        onDragEnd = { selectedSample = null },
+                                        onDragCancel = { selectedSample = null }
                                     )
-                                },
-                                onDrag = { change, _ ->
-                                    selectedSample = findNearestSample(
-                                        touchX = change.position.x,
-                                        canvasWidth = size.width.toFloat(),
-                                        samples = samples,
-                                        windowStartMs = windowStartMs
+                                }
+                        ) {
+                            val w = size.width
+                            val h = size.height
+                            val padV = 8.dp.toPx()
+                            val usableH = (h - padV * 2).coerceAtLeast(1f)
+
+                            fun dbmToY(dbm: Float): Float {
+                                val norm = ((dbm - minDbmBound) / (maxDbmBound - minDbmBound)).coerceIn(0f, 1f)
+                                return padV + usableH * (1f - norm)
+                            }
+
+                            fun tsToX(ts: Long): Float {
+                                val elapsed = (ts - windowStartMs).coerceIn(0L, 60_000L)
+                                return (elapsed / 60_000f) * w
+                            }
+
+                            // Subtle Quality Zone Background Bands
+                            val y85 = dbmToY(-85f)
+                            val y98 = dbmToY(-98f)
+                            val y110 = dbmToY(-110f)
+                            drawRect(
+                                color = telemetryColors.excellent.copy(alpha = 0.05f),
+                                topLeft = Offset(0f, padV),
+                                size = Size(w, (y85 - padV).coerceAtLeast(0f))
+                            )
+                            drawRect(
+                                color = telemetryColors.good.copy(alpha = 0.04f),
+                                topLeft = Offset(0f, y85),
+                                size = Size(w, (y98 - y85).coerceAtLeast(0f))
+                            )
+                            drawRect(
+                                color = telemetryColors.fair.copy(alpha = 0.04f),
+                                topLeft = Offset(0f, y98),
+                                size = Size(w, (y110 - y98).coerceAtLeast(0f))
+                            )
+                            drawRect(
+                                color = telemetryColors.poor.copy(alpha = 0.05f),
+                                topLeft = Offset(0f, y110),
+                                size = Size(w, (h - padV - y110).coerceAtLeast(0f))
+                            )
+
+                            // Horizontal dBm Grid Lines
+                            yTicks.forEach { tick ->
+                                val y = dbmToY(tick.toFloat())
+                                drawLine(
+                                    color = gridColor,
+                                    start = Offset(0f, y),
+                                    end = Offset(w, y),
+                                    strokeWidth = 1.dp.toPx()
+                                )
+                            }
+
+                            // Dashed warning threshold line at -98 dBm
+                            drawLine(
+                                color = telemetryColors.fair.copy(alpha = 0.45f),
+                                start = Offset(0f, y98),
+                                end = Offset(w, y98),
+                                strokeWidth = 1.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                            )
+
+                            // Vertical 15s grid lines
+                            listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
+                                val gx = w * frac
+                                drawLine(
+                                    color = gridColor.copy(alpha = 0.4f),
+                                    start = Offset(gx, padV),
+                                    end = Offset(gx, h - padV),
+                                    strokeWidth = 1.dp.toPx()
+                                )
+                            }
+
+                            // Smooth Cubic Bezier Curve + Area Gradient Fill
+                            val points = samples.map { Offset(tsToX(it.timestampMillis), dbmToY(it.dbm.toFloat())) }
+                            if (points.size >= 2) {
+                                val linePath = Path()
+                                val fillPath = Path()
+
+                                linePath.moveTo(points.first().x, points.first().y)
+                                fillPath.moveTo(points.first().x, h - padV)
+                                fillPath.lineTo(points.first().x, points.first().y)
+
+                                for (i in 0 until points.size - 1) {
+                                    val p0 = points[i]
+                                    val p1 = points[i + 1]
+                                    val midX = (p0.x + p1.x) / 2f
+                                    linePath.cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+                                    fillPath.cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+                                }
+
+                                fillPath.lineTo(points.last().x, h - padV)
+                                fillPath.close()
+
+                                drawPath(
+                                    path = fillPath,
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(lineColor.copy(alpha = 0.30f), Color.Transparent),
+                                        startY = padV,
+                                        endY = h - padV
                                     )
-                                },
-                                onDragEnd = { selectedSample = null },
-                                onDragCancel = { selectedSample = null }
+                                )
+                                drawPath(
+                                    path = linePath,
+                                    color = lineColor,
+                                    style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                                )
+                            }
+
+                            // Latest live point highlight
+                            val latestPt = points.last()
+                            drawCircle(
+                                color = lineColor.copy(alpha = 0.25f),
+                                radius = 7.dp.toPx(),
+                                center = latestPt
+                            )
+                            drawCircle(
+                                color = lineColor,
+                                radius = 3.8.dp.toPx(),
+                                center = latestPt
+                            )
+
+                            // Touch crosshair & selected sample dot
+                            if (activeSample != null) {
+                                val sx = tsToX(activeSample.timestampMillis)
+                                val sy = dbmToY(activeSample.dbm.toFloat())
+                                drawLine(
+                                    color = lineColor.copy(alpha = 0.8f),
+                                    start = Offset(sx, padV),
+                                    end = Offset(sx, h - padV),
+                                    strokeWidth = 1.5.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                                )
+                                drawCircle(
+                                    color = surfaceColor,
+                                    radius = 6.dp.toPx(),
+                                    center = Offset(sx, sy)
+                                )
+                                drawCircle(
+                                    color = lineColor,
+                                    radius = 4.dp.toPx(),
+                                    center = Offset(sx, sy)
+                                )
+                            }
+                        }
+                    }
+
+                    // X-Axis Time Markers
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 44.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        listOf("-60s", "-45s", "-30s", "-15s", s.now).forEach { label ->
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.tabularMono().copy(fontSize = 10.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                ) {
-                    val w = size.width
-                    val h = size.height
-                    val padV = 8.dp.toPx()
-                    val usableH = (h - padV * 2).coerceAtLeast(1f)
-
-                    fun dbmToY(dbm: Float): Float {
-                        val norm = ((dbm - minDbmBound) / (maxDbmBound - minDbmBound)).coerceIn(0f, 1f)
-                        return padV + usableH * (1f - norm)
                     }
-
-                    fun tsToX(ts: Long): Float {
-                        val elapsed = (ts - windowStartMs).coerceIn(0L, 60_000L)
-                        return (elapsed / 60_000f) * w
-                    }
-
-                    // 1. Subtle Quality Zone Background Bands (-50..-85, -85..-98, -98..-110, -110..-130)
-                    val y85 = dbmToY(-85f)
-                    val y98 = dbmToY(-98f)
-                    val y110 = dbmToY(-110f)
-                    drawRect(
-                        color = telemetryColors.excellent.copy(alpha = 0.06f),
-                        topLeft = Offset(0f, padV),
-                        size = Size(w, (y85 - padV).coerceAtLeast(0f))
-                    )
-                    drawRect(
-                        color = telemetryColors.good.copy(alpha = 0.05f),
-                        topLeft = Offset(0f, y85),
-                        size = Size(w, (y98 - y85).coerceAtLeast(0f))
-                    )
-                    drawRect(
-                        color = telemetryColors.fair.copy(alpha = 0.05f),
-                        topLeft = Offset(0f, y98),
-                        size = Size(w, (y110 - y98).coerceAtLeast(0f))
-                    )
-                    drawRect(
-                        color = telemetryColors.poor.copy(alpha = 0.05f),
-                        topLeft = Offset(0f, y110),
-                        size = Size(w, (h - padV - y110).coerceAtLeast(0f))
-                    )
-
-                    // 2. Horizontal dBm Grid Lines
-                    yTicks.forEach { tick ->
-                        val y = dbmToY(tick.toFloat())
-                        drawLine(
-                            color = gridColor,
-                            start = Offset(0f, y),
-                            end = Offset(w, y),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                    }
-
-                    // Dashed stability threshold line at -98 dBm
-                    drawLine(
-                        color = telemetryColors.fair.copy(alpha = 0.45f),
-                        start = Offset(0f, y98),
-                        end = Offset(w, y98),
-                        strokeWidth = 1.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
-                    )
-
-                    // Vertical 15s grid lines
-                    listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
-                        val gx = w * frac
-                        drawLine(
-                            color = gridColor.copy(alpha = 0.4f),
-                            start = Offset(gx, padV),
-                            end = Offset(gx, h - padV),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                    }
-
-                    // 3. Smooth Cubic Bezier Curve + Area Gradient Fill
-                    val points = samples.map { Offset(tsToX(it.timestampMillis), dbmToY(it.dbm.toFloat())) }
-                    if (points.size >= 2) {
-                        val linePath = Path()
-                        val fillPath = Path()
-
-                        linePath.moveTo(points.first().x, points.first().y)
-                        fillPath.moveTo(points.first().x, h - padV)
-                        fillPath.lineTo(points.first().x, points.first().y)
-
-                        for (i in 0 until points.size - 1) {
-                            val p0 = points[i]
-                            val p1 = points[i + 1]
-                            val midX = (p0.x + p1.x) / 2f
-                            linePath.cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
-                            fillPath.cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
-                        }
-
-                        fillPath.lineTo(points.last().x, h - padV)
-                        fillPath.close()
-
-                        drawPath(
-                            path = fillPath,
-                            brush = Brush.verticalGradient(
-                                colors = listOf(lineColor.copy(alpha = 0.30f), Color.Transparent),
-                                startY = padV,
-                                endY = h - padV
-                            )
-                        )
-                        drawPath(
-                            path = linePath,
-                            color = lineColor,
-                            style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
-                        )
-                    }
-
-                    // Latest live point highlight
-                    val latestPt = points.last()
-                    drawCircle(
-                        color = lineColor.copy(alpha = 0.25f),
-                        radius = 8.dp.toPx(),
-                        center = latestPt
-                    )
-                    drawCircle(
-                        color = lineColor,
-                        radius = 4.dp.toPx(),
-                        center = latestPt
-                    )
-
-                    // Touch crosshair & selected sample dot
-                    if (activeSample != null) {
-                        val sx = tsToX(activeSample.timestampMillis)
-                        val sy = dbmToY(activeSample.dbm.toFloat())
-                        drawLine(
-                            color = lineColor.copy(alpha = 0.8f),
-                            start = Offset(sx, padV),
-                            end = Offset(sx, h - padV),
-                            strokeWidth = 1.5.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
-                        )
-                        drawCircle(
-                            color = surfaceColor,
-                            radius = 6.dp.toPx(),
-                            center = Offset(sx, sy)
-                        )
-                        drawCircle(
-                            color = lineColor,
-                            radius = 4.dp.toPx(),
-                            center = Offset(sx, sy)
-                        )
-                    }
-                }
-            }
-
-            // X-Axis Time Markers
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 48.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                listOf("-60s", "-45s", "-30s", "-15s", "الآن").forEach { label ->
-                    Text(
-                        text = label,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
         }

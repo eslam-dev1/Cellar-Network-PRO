@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import com.example.data.local.SignalSpotEntity
 import com.example.data.network.SlippyMapMath
+import com.example.ui.i18n.AppStrings
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
@@ -19,14 +20,27 @@ const val ZONE_ROUTE = "ROUTE_SAMPLE"
 enum class MapLayerMode(val arabicLabel: String) {
     HEATMAP_AND_ROUTE("الخريطة الحرارية + المسار"),
     HEATMAP_ONLY("كثافة التغطية الحرارية (Heatmap)"),
-    PINS_ONLY("النقاط فقط (Pins)")
+    PINS_ONLY("النقاط فقط (Pins)");
+
+    fun localizedLabel(strings: AppStrings): String = when (this) {
+        HEATMAP_AND_ROUTE -> strings.mapLayerHeatmapRoute
+        HEATMAP_ONLY -> strings.mapLayerHeatmapOnly
+        PINS_ONLY -> strings.mapLayerPinsOnly
+    }
 }
 
 enum class VicinityRange(val arabicLabel: String, val maxMeters: Double?) {
     ALL("كامل البيانات", null),
     NEAR_1KM("محيط 1 كم", 1000.0),
     MID_3KM("محيط 3 كم", 3000.0),
-    FAR_5KM("محيط 5 كم", 5000.0)
+    FAR_5KM("محيط 5 كم", 5000.0);
+
+    fun localizedLabel(strings: AppStrings): String = when (this) {
+        ALL -> strings.mapVicinityAll
+        NEAR_1KM -> strings.mapVicinity1km
+        MID_3KM -> strings.mapVicinity3km
+        FAR_5KM -> strings.mapVicinity5km
+    }
 }
 
 data class VicinitySignalStats(
@@ -112,12 +126,22 @@ object CoverageHeatmapEngine {
         }
     }
 
-    fun formatDbmBandLabel(dbm: Int?): String = when {
-        dbm == null -> "غير محدد"
-        dbm >= -85 -> "تغطية ممتازة"
-        dbm >= -96 -> "تغطية جيدة"
-        dbm >= -106 -> "تغطية متوسطة"
-        else -> "تغطية ضعيفة / ميتة"
+    fun formatDbmBandLabel(dbm: Int?, strings: AppStrings? = null): String = if (strings != null) {
+        when {
+            dbm == null -> strings.unspecified
+            dbm >= -85 -> strings.mapBandExcellent
+            dbm >= -96 -> strings.mapBandGood
+            dbm >= -106 -> strings.mapBandFair
+            else -> strings.mapBandWeak
+        }
+    } else {
+        when {
+            dbm == null -> "غير محدد"
+            dbm >= -85 -> "تغطية ممتازة"
+            dbm >= -96 -> "تغطية جيدة"
+            dbm >= -106 -> "تغطية متوسطة"
+            else -> "تغطية ضعيفة / ميتة"
+        }
     }
 
     fun haversineMeters(
@@ -313,6 +337,21 @@ object CoverageHeatmapEngine {
         )
     }
 
+    fun formatDistance(meters: Double, strings: AppStrings): String {
+        val kmUnit = when (strings.langCode) {
+            "ar" -> "كم"
+            "zh" -> "公里"
+            "ru" -> "км"
+            "hi" -> "किमी"
+            else -> "km"
+        }
+        return when {
+            meters < 10.0 -> "0 ${strings.metersUnit}"
+            meters < 1000.0 -> "${meters.roundToInt()} ${strings.metersUnit}"
+            else -> String.format(java.util.Locale.US, "%.2f %s", meters / 1000.0, kmUnit)
+        }
+    }
+
     fun formatDistanceArabic(meters: Double): String {
         return when {
             meters < 10.0 -> "0 م"
@@ -363,8 +402,11 @@ object CoverageHeatmapEngine {
         baseLat: Double,
         baseLon: Double,
         carrierName: String,
-        count: Int = 28
+        count: Int = 28,
+        languageCode: String = "ar"
     ): List<SignalSpotEntity> {
+        val lang = AppStrings.resolveLanguage(languageCode)
+        val strings = AppStrings.forLanguage(lang)
         val result = mutableListOf<SignalSpotEntity>()
         val now = System.currentTimeMillis()
         val random = java.util.Random(1337)
@@ -388,17 +430,41 @@ object CoverageHeatmapEngine {
                 else -> "3G HSPA" to ZONE_DEAD
             }
 
+            val noteText = if (isDeadSpot) {
+                when (lang) {
+                    "en" -> "Weak reception point nearby"
+                    "zh" -> "附近弱信号点"
+                    "ru" -> "Точка слабого приёма рядом"
+                    "hi" -> "निकट कमज़ोर सिग्नल बिंदु"
+                    "es" -> "Punto de recepción débil cercano"
+                    "tr" -> "Yakında zayıf sinyal noktası"
+                    "fr" -> "Point de réception faible à proximité"
+                    else -> "نقطة استقبال ضعيف في المحيط"
+                }
+            } else {
+                when (lang) {
+                    "en" -> "Historical coverage survey"
+                    "zh" -> "历史覆盖范围采样"
+                    "ru" -> "Исторический замер покрытия"
+                    "hi" -> "ऐतिहासिक कवरेज सर्वेक्षण"
+                    "es" -> "Estudio histórico de cobertura"
+                    "tr" -> "Geçmiş kapsama taraması"
+                    "fr" -> "Relevé historique de couverture"
+                    else -> "مسح تاريخي للتغطية"
+                }
+            }
+
             result.add(
                 SignalSpotEntity(
                     timestampMillis = now - (count - i) * 90_000L,
                     latitude = baseLat + dLat,
                     longitude = baseLon + dLon,
                     signalDbm = baseDbm,
-                    signalQualityLabel = formatDbmBandLabel(baseDbm),
+                    signalQualityLabel = formatDbmBandLabel(baseDbm, strings),
                     zoneCategory = cat,
                     networkType = tech,
                     carrierName = carrierName.ifBlank { "Mobile Network" },
-                    note = if (isDeadSpot) "نقطة استقبال ضعيف في المحيط" else "مسح تاريخي للتغطية"
+                    note = noteText
                 )
             )
         }

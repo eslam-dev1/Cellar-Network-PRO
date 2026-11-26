@@ -22,6 +22,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.ui.i18n.AppStrings
+import java.util.Locale
 
 class SignalAlertNotifier(private val context: Context) {
 
@@ -60,7 +62,8 @@ class SignalAlertNotifier(private val context: Context) {
         recommendedTarget: PreferredNetworkTarget,
         recommendationReason: String,
         soundEnabled: Boolean = true,
-        vibrationEnabled: Boolean = true
+        vibrationEnabled: Boolean = true,
+        languageCode: String = Locale.getDefault().language
     ) {
         val nowMs = System.currentTimeMillis()
         synchronized(alertLock) {
@@ -78,8 +81,9 @@ class SignalAlertNotifier(private val context: Context) {
             return
         }
 
+        val lang = AppStrings.resolveLanguage(languageCode)
         val channelId = channelIdFor(soundEnabled, vibrationEnabled)
-        ensureChannel(channelId, soundEnabled, vibrationEnabled)
+        ensureChannel(channelId, soundEnabled, vibrationEnabled, lang)
 
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -111,8 +115,36 @@ class SignalAlertNotifier(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = "انخفاض حرج في الإشارة ($signalDbm dBm)"
-        val body = "استمر الضعف $elapsedSeconds ثانية — $recommendationReason"
+        val title = when (lang) {
+            "en" -> "Critical Signal Drop ($signalDbm dBm)"
+            "zh" -> "信号严重下降 ($signalDbm dBm)"
+            "ru" -> "Критическое падение сигнала ($signalDbm dBm)"
+            "hi" -> "गंभीर सिग्नल गिरावट ($signalDbm dBm)"
+            "es" -> "Caída crítica de señal ($signalDbm dBm)"
+            "tr" -> "Kritik Sinyal Düşüşü ($signalDbm dBm)"
+            "fr" -> "Chute critique du signal ($signalDbm dBm)"
+            else -> "انخفاض حرج في الإشارة ($signalDbm dBm)"
+        }
+        val body = when (lang) {
+            "en" -> "Weak signal lasted ${elapsedSeconds}s — $recommendationReason"
+            "zh" -> "弱信号已持续 ${elapsedSeconds} 秒 — $recommendationReason"
+            "ru" -> "Слабый сигнал уже ${elapsedSeconds} с — $recommendationReason"
+            "hi" -> "कमज़ोर सिग्नल ${elapsedSeconds}से से जारी — $recommendationReason"
+            "es" -> "Señal débil durante ${elapsedSeconds}s — $recommendationReason"
+            "tr" -> "Zayıf sinyal ${elapsedSeconds}sn sürdü — $recommendationReason"
+            "fr" -> "Signal faible depuis ${elapsedSeconds}s — $recommendationReason"
+            else -> "استمر الضعف $elapsedSeconds ثانية — $recommendationReason"
+        }
+        val switchActionLabel = when (lang) {
+            "en" -> "Switch to ${recommendedTarget.shortLabel}"
+            "zh" -> "切换到 ${recommendedTarget.shortLabel}"
+            "ru" -> "Переключить на ${recommendedTarget.shortLabel}"
+            "hi" -> "${recommendedTarget.shortLabel} पर स्विच करें"
+            "es" -> "Cambiar a ${recommendedTarget.shortLabel}"
+            "tr" -> "${recommendedTarget.shortLabel} moduna geç"
+            "fr" -> "Passer à ${recommendedTarget.shortLabel}"
+            else -> "تبديل إلى ${recommendedTarget.shortLabel}"
+        }
 
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
@@ -126,7 +158,7 @@ class SignalAlertNotifier(private val context: Context) {
             .setContentIntent(contentPendingIntent)
             .addAction(
                 0,
-                "تبديل إلى ${recommendedTarget.shortLabel}",
+                switchActionLabel,
                 switchPendingIntent
             )
 
@@ -160,10 +192,13 @@ class SignalAlertNotifier(private val context: Context) {
         playDirectPocketCue(soundEnabled = soundEnabled, vibrationEnabled = vibrationEnabled)
     }
 
-    fun postAirplaneModeTurnOffReminder() {
+    fun postAirplaneModeTurnOffReminder(
+        languageCode: String = Locale.getDefault().language
+    ) {
         if (!hasNotificationPermission()) return
+        val lang = AppStrings.resolveLanguage(languageCode)
         val channelId = CHANNEL_ID_SOUND_VIBRATE
-        ensureChannel(channelId, soundEnabled = true, vibrationEnabled = true)
+        ensureChannel(channelId, soundEnabled = true, vibrationEnabled = true, languageCode = lang)
 
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -185,14 +220,45 @@ class SignalAlertNotifier(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val reminderTitle = when (lang) {
+            "en" -> "Network Reset Wait Complete"
+            "zh" -> "网络重置等待已结束"
+            "ru" -> "Ожидание сброса сети завершено"
+            "hi" -> "नेटवर्क रीसेट प्रतीक्षा पूर्ण"
+            "es" -> "Espera de reinicio de red completada"
+            "tr" -> "Ağ Sıfırlama Beklemesi Tamamlandı"
+            "fr" -> "Attente de réinitialisation terminée"
+            else -> "انتهى انتظار إعادة تعيين الشبكة"
+        }
+        val reminderBody = when (lang) {
+            "en" -> "Turn off Airplane Mode now to force the phone to lock onto the strongest tower."
+            "zh" -> "请立即关闭飞行模式，让手机重新连接到最强信号基站。"
+            "ru" -> "Выключите авиарежим сейчас, чтобы подключиться к самой сильной вышке."
+            "hi" -> "सबसे मज़बूत टावर से जुड़ने के लिए अभी फ़्लाइट मोड बंद करें।"
+            "es" -> "Desactiva el Modo avión ahora para forzar la conexión a la torre más fuerte."
+            "tr" -> "En güçlü baz istasyonuna bağlanmak için şimdi Uçak modunu kapatın."
+            "fr" -> "Désactivez le mode avion maintenant pour accrocher la meilleure antenne."
+            else -> "أوقف وضع الطيران الآن لإجبار الهاتف على الاتصال بأقوى برج متاح."
+        }
+        val actionLabel = when (lang) {
+            "en" -> "Turn off Airplane Mode"
+            "zh" -> "关闭飞行模式"
+            "ru" -> "Выкл. авиарежим"
+            "hi" -> "फ़्लाइट मोड बंद करें"
+            "es" -> "Desactivar Modo avión"
+            "tr" -> "Uçak Modunu Kapat"
+            "fr" -> "Désactiver Mode avion"
+            else -> "إيقاف وضع الطيران"
+        }
+
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("انتهى انتظار إعادة تعيين الشبكة")
-            .setContentText("أوقف وضع الطيران الآن لإجبار الهاتف على الاتصال بأقوى برج متاح.")
+            .setContentTitle(reminderTitle)
+            .setContentText(reminderBody)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(contentPendingIntent)
-            .addAction(0, "إيقاف وضع الطيران", airplanePendingIntent)
+            .addAction(0, actionLabel, airplanePendingIntent)
             .build()
 
         try {
@@ -285,18 +351,66 @@ class SignalAlertNotifier(private val context: Context) {
     private fun ensureChannel(
         channelId: String,
         soundEnabled: Boolean,
-        vibrationEnabled: Boolean
+        vibrationEnabled: Boolean,
+        languageCode: String = "ar"
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 ?: return
             val existing = manager.getNotificationChannel(channelId)
             if (existing == null) {
+                val lang = AppStrings.resolveLanguage(languageCode)
                 val channelName = when {
-                    soundEnabled && vibrationEnabled -> "تنبيهات الإشارة الحرجة (صوت واهتزاز)"
-                    soundEnabled -> "تنبيهات الإشارة الحرجة (صوت فقط)"
-                    vibrationEnabled -> "تنبيهات الإشارة الحرجة (اهتزاز فقط)"
-                    else -> "تنبيهات الإشارة الحرجة (صامت)"
+                    soundEnabled && vibrationEnabled -> when (lang) {
+                        "en" -> "Critical Signal Alerts (Sound & Vibrate)"
+                        "zh" -> "严重信号警报 (声音与震动)"
+                        "ru" -> "Критические оповещения сигнала (Звук и вибрация)"
+                        "hi" -> "गंभीर सिग्नल अलर्ट (ध्वनि और कंपन)"
+                        "es" -> "Alertas críticas de señal (Sonido y vibración)"
+                        "tr" -> "Kritik Sinyal Uyarıları (Ses ve Titreşim)"
+                        "fr" -> "Alertes signal critique (Son et vibration)"
+                        else -> "تنبيهات الإشارة الحرجة (صوت واهتزاز)"
+                    }
+                    soundEnabled -> when (lang) {
+                        "en" -> "Critical Signal Alerts (Sound only)"
+                        "zh" -> "严重信号警报 (仅声音)"
+                        "ru" -> "Критические оповещения сигнала (Только звук)"
+                        "hi" -> "गंभीर सिग्नल अलर्ट (केवल ध्वनि)"
+                        "es" -> "Alertas críticas de señal (Solo sonido)"
+                        "tr" -> "Kritik Sinyal Uyarıları (Yalnızca ses)"
+                        "fr" -> "Alertes signal critique (Son uniquement)"
+                        else -> "تنبيهات الإشارة الحرجة (صوت فقط)"
+                    }
+                    vibrationEnabled -> when (lang) {
+                        "en" -> "Critical Signal Alerts (Vibrate only)"
+                        "zh" -> "严重信号警报 (仅震动)"
+                        "ru" -> "Критические оповещения сигнала (Только вибрация)"
+                        "hi" -> "गंभीर सिग्नल अलर्ट (केवल कंपन)"
+                        "es" -> "Alertas críticas de señal (Solo vibración)"
+                        "tr" -> "Kritik Sinyal Uyarıları (Yalnızca titreşim)"
+                        "fr" -> "Alertes signal critique (Vibration uniquement)"
+                        else -> "تنبيهات الإشارة الحرجة (اهتزاز فقط)"
+                    }
+                    else -> when (lang) {
+                        "en" -> "Critical Signal Alerts (Silent)"
+                        "zh" -> "严重信号警报 (静音)"
+                        "ru" -> "Критические оповещения сигнала (Без звука)"
+                        "hi" -> "गंभीर सिग्नल अलर्ट (मौन)"
+                        "es" -> "Alertas críticas de señal (Silencio)"
+                        "tr" -> "Kritik Sinyal Uyarıları (Sessiz)"
+                        "fr" -> "Alertes signal critique (Silencieux)"
+                        else -> "تنبيهات الإشارة الحرجة (صامت)"
+                    }
+                }
+                val channelDesc = when (lang) {
+                    "en" -> "Pocket alerts when cellular signal drops below the critical threshold"
+                    "zh" -> "当蜂窝信号降至严重阈值以下时发送警报"
+                    "ru" -> "Оповещения при падении сотового сигнала ниже критического порога"
+                    "hi" -> "जब सेलुलर सिग्नल गंभीर सीमा से नीचे जाए तो पॉकेट अलर्ट"
+                    "es" -> "Alertas cuando la señal móvil cae por debajo del umbral crítico"
+                    "tr" -> "Hücresel sinyal kritik eşiğin altına düştüğünde cep uyarıları"
+                    "fr" -> "Alertes lorsque le signal cellulaire passe sous le seuil critique"
+                    else -> "إشعارات وتنبيهات الجيب عند هبوط الإشارة دون المستوى الحرج"
                 }
                 val importance = if (!soundEnabled && !vibrationEnabled) {
                     NotificationManager.IMPORTANCE_DEFAULT
@@ -304,7 +418,7 @@ class SignalAlertNotifier(private val context: Context) {
                     NotificationManager.IMPORTANCE_HIGH
                 }
                 val channel = NotificationChannel(channelId, channelName, importance).apply {
-                    description = "إشعارات وتنبيهات الجيب عند هبوط الإشارة دون المستوى الحرج"
+                    description = channelDesc
                     enableLights(true)
                     if (soundEnabled) {
                         val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)

@@ -57,6 +57,7 @@ import com.example.ROUTE_DIAGNOSTICS
 import com.example.data.network.SignalQuality
 import com.example.data.network.TransportType
 import com.example.service.NetworkMonitorServiceController
+import com.example.ui.i18n.AppStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -174,8 +175,19 @@ class NetworkStatusWidget : GlanceAppWidget() {
         appWidgetId: Int,
         throwable: Throwable
     ) {
+        val lang = AppStrings.resolveLanguage("system")
+        val errorMsg = when (lang) {
+            "en" -> "Failed to load network widget"
+            "zh" -> "网络小组件加载失败"
+            "ru" -> "Ошибка загрузки виджета сети"
+            "hi" -> "नेटवर्क विजेट लोड करने में विफल"
+            "es" -> "Error al cargar el widget de red"
+            "tr" -> "Ağ widget'ı yüklenemedi"
+            "fr" -> "Échec du chargement du widget réseau"
+            else -> "تعذر تحميل ودجت الشبكة"
+        }
         val fallback = RemoteViews(context.packageName, android.R.layout.simple_list_item_1).apply {
-            setTextViewText(android.R.id.text1, "تعذر تحميل ودجت الشبكة")
+            setTextViewText(android.R.id.text1, errorMsg)
         }
         AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, fallback)
     }
@@ -208,13 +220,41 @@ private fun NetworkWidgetContent(
         SignalQuality.NONE -> WidgetColors.textSecondary
     }
 
+    val lang = snapshot.languageCode
+    val s = AppStrings.forLanguage(lang)
     val updatedClock = WidgetDataReader.formatClockTime(snapshot.updatedAtMillis)
+    val secUnit = s.secondsUnit
     val modeLabel = when {
-        snapshot.isBackgroundMonitoringActive && snapshot.isBatterySavingActive ->
-            "توفير طاقة (${snapshot.effectiveSyncIntervalSec}ث)"
-        snapshot.isBackgroundMonitoringActive ->
-            "مراقبة خلفية (${snapshot.effectiveSyncIntervalSec}ث)"
-        else -> "تحديث يدوي"
+        snapshot.isBackgroundMonitoringActive && snapshot.isBatterySavingActive -> when (lang) {
+            "en" -> "Battery saver (${snapshot.effectiveSyncIntervalSec}$secUnit)"
+            "zh" -> "省电模式 (${snapshot.effectiveSyncIntervalSec}$secUnit)"
+            "ru" -> "Экономия (${snapshot.effectiveSyncIntervalSec}$secUnit)"
+            "hi" -> "बैटरी सेवर (${snapshot.effectiveSyncIntervalSec}$secUnit)"
+            "es" -> "Ahorro de batería (${snapshot.effectiveSyncIntervalSec}$secUnit)"
+            "tr" -> "Pil tasarrufu (${snapshot.effectiveSyncIntervalSec}$secUnit)"
+            "fr" -> "Économie d'énergie (${snapshot.effectiveSyncIntervalSec}$secUnit)"
+            else -> "توفير طاقة (${snapshot.effectiveSyncIntervalSec}$secUnit)"
+        }
+        snapshot.isBackgroundMonitoringActive -> when (lang) {
+            "en" -> "Background monitor (${snapshot.effectiveSyncIntervalSec}$secUnit)"
+            "zh" -> "后台监测 (${snapshot.effectiveSyncIntervalSec}$secUnit)"
+            "ru" -> "Фоновый режим (${snapshot.effectiveSyncIntervalSec}$secUnit)"
+            "hi" -> "पृष्ठभूमि मॉनिटर (${snapshot.effectiveSyncIntervalSec}$secUnit)"
+            "es" -> "Monitor en segundo plano (${snapshot.effectiveSyncIntervalSec}$secUnit)"
+            "tr" -> "Arka plan izleme (${snapshot.effectiveSyncIntervalSec}$secUnit)"
+            "fr" -> "Surveillance arrière-plan (${snapshot.effectiveSyncIntervalSec}$secUnit)"
+            else -> "مراقبة خلفية (${snapshot.effectiveSyncIntervalSec}$secUnit)"
+        }
+        else -> when (lang) {
+            "en" -> "Manual refresh"
+            "zh" -> "手动刷新"
+            "ru" -> "Вручную"
+            "hi" -> "मैनुअल रिफ़्रेश"
+            "es" -> "Actualización manual"
+            "tr" -> "Manuel yenileme"
+            "fr" -> "Actualisation manuelle"
+            else -> "تحديث يدوي"
+        }
     }
 
     Column(
@@ -260,7 +300,7 @@ private fun NetworkWidgetContent(
                             text = if (snapshot.isConnected) {
                                 "$modeLabel • $updatedClock"
                             } else {
-                                "لا يوجد اتصال • $updatedClock"
+                                "${s.disconnected} • $updatedClock"
                             },
                             maxLines = 1,
                             style = TextStyle(
@@ -317,6 +357,8 @@ private fun CompactMetricsBody(
     openControlIntent: Intent,
     openDiagnosticsIntent: Intent
 ) {
+    val lang = snapshot.languageCode
+    val s = AppStrings.forLanguage(lang)
     Column(modifier = GlanceModifier.fillMaxSize()) {
         Row(
             modifier = GlanceModifier
@@ -337,7 +379,7 @@ private fun CompactMetricsBody(
                     )
                 )
                 Text(
-                    text = snapshot.signalQuality.arabicLabel,
+                    text = snapshot.signalQuality.localizedLabel(s),
                     maxLines = 1,
                     style = TextStyle(
                         color = WidgetColors.textSecondary,
@@ -386,7 +428,16 @@ private fun CompactMetricsBody(
                 )
             } else {
                 Text(
-                    text = "لا يوجد فحص سرعة",
+                    text = when (lang) {
+                        "en" -> "No speed test"
+                        "zh" -> "暂无测速记录"
+                        "ru" -> "Нет тестов скорости"
+                        "hi" -> "कोई स्पीड टेस्ट नहीं"
+                        "es" -> "Sin prueba de velocidad"
+                        "tr" -> "Hız testi yok"
+                        "fr" -> "Aucun test de débit"
+                        else -> "لا يوجد فحص سرعة"
+                    },
                     maxLines = 1,
                     style = TextStyle(
                         color = WidgetColors.textSecondary,
@@ -406,6 +457,79 @@ private fun WideMetricsBody(
     openControlIntent: Intent,
     openDiagnosticsIntent: Intent
 ) {
+    val lang = snapshot.languageCode
+    val s = AppStrings.forLanguage(lang)
+    val signalTitle = when (lang) {
+        "en" -> "Signal Strength"
+        "zh" -> "信号强度"
+        "ru" -> "Сигнал"
+        "hi" -> "सिग्नल शक्ति"
+        "es" -> "Intensidad de señal"
+        "tr" -> "Sinyal Gücü"
+        "fr" -> "Force du signal"
+        else -> "قوة الإشارة"
+    }
+    val simWord = when (lang) {
+        "en" -> "SIM"
+        "zh" -> "SIM卡"
+        "ru" -> "SIM"
+        "hi" -> "SIM"
+        "es" -> "SIM"
+        "tr" -> "SIM"
+        "fr" -> "SIM"
+        else -> "شريحة"
+    }
+    val lastSpeedTitle = when (lang) {
+        "en" -> "Last Speed Test"
+        "zh" -> "上次测速"
+        "ru" -> "Посл. скорость"
+        "hi" -> "अंतिम स्पीड टेस्ट"
+        "es" -> "Último test de velocidad"
+        "tr" -> "Son Hız Testi"
+        "fr" -> "Dernier test de débit"
+        else -> "آخر فحص سرعة"
+    }
+    val noTestLabel = when (lang) {
+        "en" -> "No test yet"
+        "zh" -> "暂无测速"
+        "ru" -> "Нет тестов"
+        "hi" -> "अभी कोई टेस्ट नहीं"
+        "es" -> "Aún sin pruebas"
+        "tr" -> "Henüz test yok"
+        "fr" -> "Aucun test"
+        else -> "لا يوجد فحص"
+    }
+    val tapToStartLabel = when (lang) {
+        "en" -> "Tap to start test"
+        "zh" -> "点击开始测速"
+        "ru" -> "Нажмите для теста"
+        "hi" -> "टेस्ट शुरू करने के लिए टैप करें"
+        "es" -> "Toca para iniciar"
+        "tr" -> "Testi başlatmak için dokunun"
+        "fr" -> "Appuyer pour lancer le test"
+        else -> "اضغط لبدء الاختبار"
+    }
+    val readyLabel = when (lang) {
+        "en" -> "Ready"
+        "zh" -> "就绪"
+        "ru" -> "Готово"
+        "hi" -> "तैयार"
+        "es" -> "Listo"
+        "tr" -> "Hazır"
+        "fr" -> "Prêt"
+        else -> "جاهز"
+    }
+    val latencyLabel = when (lang) {
+        "en" -> "Ping"
+        "zh" -> "延迟"
+        "ru" -> "Пинг"
+        "hi" -> "पिंग"
+        "es" -> "Ping"
+        "tr" -> "Ping"
+        "fr" -> "Ping"
+        else -> "الكمون"
+    }
+
     Column(modifier = GlanceModifier.fillMaxSize()) {
         Row(
             modifier = GlanceModifier
@@ -426,7 +550,7 @@ private fun WideMetricsBody(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "قوة الإشارة",
+                        text = signalTitle,
                         maxLines = 1,
                         modifier = GlanceModifier.defaultWeight(),
                         style = TextStyle(
@@ -460,9 +584,9 @@ private fun WideMetricsBody(
                     snapshot.cellularSignalDbm != null &&
                     snapshot.cellularSignalDbm != snapshot.signalDbm
                 ) {
-                    "${snapshot.signalQuality.arabicLabel} • شريحة ${snapshot.cellularSignalDbm} dBm"
+                    "${snapshot.signalQuality.localizedLabel(s)} • $simWord ${snapshot.cellularSignalDbm} dBm"
                 } else {
-                    snapshot.signalQuality.arabicLabel
+                    snapshot.signalQuality.localizedLabel(s)
                 }
                 Text(
                     text = signalSubline,
@@ -497,7 +621,7 @@ private fun WideMetricsBody(
                     )
                     Spacer(modifier = GlanceModifier.width(4.dp))
                     Text(
-                        text = "آخر فحص سرعة",
+                        text = lastSpeedTitle,
                         maxLines = 1,
                         style = TextStyle(
                             color = WidgetColors.textSecondary,
@@ -555,7 +679,7 @@ private fun WideMetricsBody(
                     }
                 } else {
                     Text(
-                        text = "لا يوجد فحص",
+                        text = noTestLabel,
                         maxLines = 1,
                         style = TextStyle(
                             color = WidgetColors.textPrimary,
@@ -564,7 +688,7 @@ private fun WideMetricsBody(
                         )
                     )
                     Text(
-                        text = "اضغط لبدء الاختبار",
+                        text = tapToStartLabel,
                         maxLines = 1,
                         style = TextStyle(
                             color = WidgetColors.cyan,
@@ -587,12 +711,12 @@ private fun WideMetricsBody(
             ) {
                 val pingLabel = snapshot.lastPingMs?.let { "${it.toInt()} ms" } ?: "-- ms"
                 val ageLabel = snapshot.lastSpeedTimestampMillis?.let {
-                    WidgetDataReader.formatRelativeSpeedAge(it)
-                } ?: "جاهز"
+                    WidgetDataReader.formatRelativeSpeedAge(it, lang)
+                } ?: readyLabel
                 val serverLabel = snapshot.lastSpeedServer ?: "Cloudflare Edge"
 
                 Text(
-                    text = "الكمون: $pingLabel • $serverLabel",
+                    text = "$latencyLabel: $pingLabel • $serverLabel",
                     maxLines = 1,
                     modifier = GlanceModifier.defaultWeight(),
                     style = TextStyle(

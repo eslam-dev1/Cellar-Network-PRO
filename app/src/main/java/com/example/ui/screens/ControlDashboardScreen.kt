@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -66,6 +68,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.network.ControlLaunchOutcome
@@ -73,15 +76,24 @@ import com.example.data.network.NetworkControlActions
 import com.example.data.network.PreferredNetworkTarget
 import com.example.data.network.TransportType
 import com.example.ui.NetworkUiState
+import com.example.ui.components.AiDataAnalystCard
 import com.example.ui.components.ControlActionTile
+import com.example.ui.components.DownloadSpeedGaugeCard
+import com.example.ui.components.NetworkScanCard
+import com.example.ui.components.NocHairlineDivider
+import com.example.ui.components.NocHudCard
+import com.example.ui.components.NocStatusPill
 import com.example.ui.components.PreferredNetworkToggleCard
+import com.example.ui.components.RechartsSignalFluctuationCard
 import com.example.ui.components.SignalArcGauge
 import com.example.ui.components.formatDataSize
 import com.example.ui.components.formatThroughput
-import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.i18n.appStrings
 import com.example.ui.theme.LocalTelemetryColors
+import com.example.ui.theme.tabularMono
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ControlDashboardScreen(
     state: NetworkUiState,
@@ -91,6 +103,12 @@ fun ControlDashboardScreen(
     onOpenDataUsageClick: () -> Unit,
     onSelectPreferredNetworkMode: (PreferredNetworkTarget) -> Unit,
     onStartQuickNetworkReset: () -> Unit,
+    onRunNetworkScan: () -> Unit,
+    onRunAiAnalysis: () -> Unit,
+    onSetAiProvider: (String) -> Unit,
+    onRecordCurrentSignal: () -> Unit = {},
+    onSeedSampleFluctuations: () -> Unit = {},
+    onPruneFluctuations: () -> Unit = {},
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -98,6 +116,7 @@ fun ControlDashboardScreen(
     val snapshot = state.telemetry
     val telemetryColors = LocalTelemetryColors.current
     val useMbps = state.preferences.useMbps
+    val s = appStrings()
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -116,37 +135,51 @@ fun ControlDashboardScreen(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Atmospheric Hero & Live Signal Gauge Card
+        // 1. NOC Cellular Hero & Live RF Signal Gauge Card
         item {
+            val statusColor = when {
+                snapshot.isConnected && snapshot.isValidated -> telemetryColors.excellent
+                snapshot.isConnected -> telemetryColors.fair
+                else -> telemetryColors.poor
+            }
+
             Card(
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f))
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Image(
                         painter = painterResource(id = R.drawable.img_network_hero),
                         contentDescription = stringResource(R.string.cd_hero_banner),
                         contentScale = ContentScale.Crop,
-                        alpha = 0.24f,
+                        alpha = 0.20f,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(268.dp)
+                            .height(276.dp)
                     )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(268.dp)
+                            .height(276.dp)
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.25f),
-                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
+                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.30f),
+                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
                                     )
                                 )
                             )
+                    )
+                    // 2.dp top semantic status bar
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(statusColor.copy(alpha = 0.85f))
                     )
 
                     Column(
@@ -159,15 +192,13 @@ fun ControlDashboardScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                val statusColor = when {
-                                    snapshot.isConnected && snapshot.isValidated -> telemetryColors.excellent
-                                    snapshot.isConnected -> telemetryColors.fair
-                                    else -> telemetryColors.poor
-                                }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(10.dp)
+                                        .size(9.dp)
                                         .clip(CircleShape)
                                         .background(statusColor)
                                 )
@@ -175,56 +206,68 @@ fun ControlDashboardScreen(
                                 Text(
                                     text = when {
                                         snapshot.isConnected && snapshot.isValidated ->
-                                            "${stringResource(R.string.status_connected)} • ${snapshot.activeTransport.arabicLabel}"
+                                            "${stringResource(R.string.status_connected)} • ${snapshot.activeTransport.localizedLabel(s)}"
                                         snapshot.isConnected ->
-                                            "${stringResource(R.string.status_limited)} • ${snapshot.activeTransport.arabicLabel}"
+                                            "${stringResource(R.string.status_limited)} • ${snapshot.activeTransport.localizedLabel(s)}"
                                         else -> stringResource(R.string.status_disconnected)
                                     },
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = statusColor
+                                    color = statusColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = onRefreshNow,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("refresh_telemetry_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = s.refreshTelemetryCd,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+
+                        // Critical Monitoring Status Pills (Watchdog / Background Monitor / Battery Saver)
+                        val hasMonitoringBadges =
+                            (state.autoSwitch.isBelowThreshold && !state.autoSwitch.isAlertVisible) ||
+                                state.isBackgroundServiceRunning ||
+                                state.batterySaver.isBatterySavingActive
+
+                        if (hasMonitoringBadges) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 if (state.autoSwitch.isBelowThreshold && !state.autoSwitch.isAlertVisible) {
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = telemetryColors.poor.copy(alpha = 0.16f),
-                                        border = BorderStroke(1.dp, telemetryColors.poor.copy(alpha = 0.45f)),
+                                    NocStatusPill(
+                                        text = "${s.weakWatchdogPrefix} ${state.autoSwitch.lowSignalElapsedSec}/${state.autoSwitch.thresholdDurationSec}${s.secondsUnit}",
+                                        color = telemetryColors.poor,
+                                        showDot = true,
+                                        isMono = true,
                                         modifier = Modifier.testTag("signal_watchdog_countdown_badge")
-                                    ) {
-                                        Text(
-                                            text = "ضعف ${state.autoSwitch.lowSignalElapsedSec}/${state.autoSwitch.thresholdDurationSec}ث",
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = telemetryColors.poor,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(4.dp))
+                                    )
                                 }
 
                                 if (state.isBackgroundServiceRunning) {
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = telemetryColors.good.copy(alpha = 0.14f),
-                                        border = BorderStroke(1.dp, telemetryColors.good.copy(alpha = 0.45f)),
+                                    NocStatusPill(
+                                        text = s.backgroundActiveBadge,
+                                        color = telemetryColors.excellent,
+                                        showDot = true,
+                                        isMono = false,
                                         modifier = Modifier.testTag("background_monitoring_active_badge")
-                                    ) {
-                                        Text(
-                                            text = "خلفية نشطة",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = telemetryColors.good,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(4.dp))
+                                    )
                                 }
 
                                 if (state.batterySaver.isBatterySavingActive) {
                                     Surface(
                                         shape = RoundedCornerShape(50),
-                                        color = telemetryColors.fair.copy(alpha = 0.16f),
+                                        color = telemetryColors.fair.copy(alpha = 0.14f),
                                         border = BorderStroke(1.dp, telemetryColors.fair.copy(alpha = 0.45f)),
                                         modifier = Modifier.testTag("battery_saver_active_badge")
                                     ) {
@@ -234,38 +277,22 @@ fun ControlDashboardScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.BatterySaver,
-                                                contentDescription = "وضع توفير البطارية نشط",
+                                                contentDescription = s.settingsBatteryTitle,
                                                 tint = telemetryColors.fair,
-                                                modifier = Modifier.size(14.dp)
+                                                modifier = Modifier.size(13.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
-                                                text = "توفير ${state.batterySaver.effectiveScanIntervalSec}ث",
-                                                fontFamily = JetBrainsMonoFontFamily,
-                                                style = MaterialTheme.typography.labelSmall,
+                                                text = "${s.batterySavingBadgePrefix} ${state.batterySaver.effectiveScanIntervalSec}${s.secondsUnit}",
+                                                style = MaterialTheme.typography.labelSmall.tabularMono().copy(fontWeight = FontWeight.Bold),
                                                 color = telemetryColors.fair
                                             )
                                         }
                                     }
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                }
-
-                                IconButton(
-                                    onClick = onRefreshNow,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("refresh_telemetry_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Refresh,
-                                        contentDescription = "تحديث القراءات",
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
                                 }
                             }
+                            Spacer(modifier = Modifier.height(6.dp))
                         }
-
-                        Spacer(modifier = Modifier.height(6.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -278,12 +305,12 @@ fun ControlDashboardScreen(
                                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                Spacer(modifier = Modifier.height(4.dp))
+                                Spacer(modifier = Modifier.height(3.dp))
                                 Text(
                                     text = if (snapshot.activeTransport == TransportType.CELLULAR) {
-                                        "الشبكة الخلوية: ${snapshot.cellularTechLabel}"
+                                        "${s.cellularNetworkPrefix} ${snapshot.cellularTechLabel}"
                                     } else {
-                                        "المشغل: ${snapshot.simOperatorName} (${snapshot.cellularTechLabel})"
+                                        "${s.operatorPrefix} ${snapshot.simOperatorName} (${snapshot.cellularTechLabel})"
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -303,14 +330,6 @@ fun ControlDashboardScreen(
                                         color = telemetryColors.upload
                                     )
                                 }
-
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = "استهلاك الجلسة (خلوي): ↓ ${formatDataSize(snapshot.sessionMobileRxBytes)}  ↑ ${formatDataSize(snapshot.sessionMobileTxBytes)}",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
 
                             Spacer(modifier = Modifier.width(8.dp))
@@ -319,13 +338,24 @@ fun ControlDashboardScreen(
                                 signalDbm = snapshot.signalDbm,
                                 signalLevel = snapshot.signalLevel,
                                 quality = snapshot.signalQuality,
-                                techLabel = if (snapshot.cellularTechLabel != "غير محدد") {
+                                techLabel = if (snapshot.cellularTechLabel != "غير محدد" &&
+                                    snapshot.cellularTechLabel != s.unspecified &&
+                                    snapshot.cellularTechLabel != "--"
+                                ) {
                                     snapshot.cellularTechLabel
                                 } else {
-                                    snapshot.activeTransport.arabicLabel
+                                    snapshot.activeTransport.localizedLabel(s)
                                 }
                             )
                         }
+
+                        NocHairlineDivider(verticalPadding = 10.dp)
+
+                        Text(
+                            text = "${s.sessionMobileUsagePrefix} ↓ ${formatDataSize(snapshot.sessionMobileRxBytes)}  •  ↑ ${formatDataSize(snapshot.sessionMobileTxBytes)}",
+                            style = MaterialTheme.typography.labelSmall.tabularMono(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -336,8 +366,8 @@ fun ControlDashboardScreen(
             AnimatedVisibility(visible = !snapshot.hasPhonePermission || !snapshot.hasCoarseLocationPermission) {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f))
+                    color = telemetryColors.fair.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, telemetryColors.fair.copy(alpha = 0.5f))
                 ) {
                     Column(
                         modifier = Modifier
@@ -348,7 +378,7 @@ fun ControlDashboardScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Security,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary
+                                tint = telemetryColors.fair
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
@@ -374,9 +404,10 @@ fun ControlDashboardScreen(
                                 )
                             },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.tertiary,
+                                containerColor = telemetryColors.fair,
                                 contentColor = MaterialTheme.colorScheme.onTertiary
                             ),
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("grant_permissions_button")
@@ -388,60 +419,73 @@ fun ControlDashboardScreen(
             }
         }
 
-        // 3. Primary Quick Toggle Panel & Radio Info Highlight Bar
+        // 2.5 Animated Live Download Speedometer Gauge
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = { dispatchControl(NetworkControlActions.openInternetPanel(context)) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(54.dp)
-                        .testTag("internet_panel_button"),
-                    shape = MaterialTheme.shapes.medium
-                ) {
-                    Icon(Icons.Rounded.Tune, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("لوحة الاتصال السريعة")
-                }
-
-                FilledTonalButton(
-                    onClick = onQuickDiagnosticsClick,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(54.dp)
-                        .testTag("quick_diagnostics_button"),
-                    shape = MaterialTheme.shapes.medium
-                ) {
-                    Icon(Icons.Rounded.NetworkCheck, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("فحص الشبكة الآن")
-                }
-            }
+            DownloadSpeedGaugeCard(
+                downloadSpeedBps = snapshot.downloadSpeedBps,
+                uploadSpeedBps = snapshot.uploadSpeedBps,
+                downloadHistoryKbps = snapshot.downloadHistoryKbps,
+                linkDownKbps = snapshot.linkDownKbps,
+                isConnected = snapshot.isConnected,
+                transportLabel = snapshot.activeTransport.localizedLabel(s),
+                useMbps = useMbps
+            )
         }
 
-        // 3.15 Quick Network Reset Card (Airplane Mode Toggle Assistant)
+        // 3. Primary Quick Actions & Quick Network Reset Bar
         item {
-            OutlinedButton(
-                onClick = onStartQuickNetworkReset,
-                border = BorderStroke(1.dp, telemetryColors.poor.copy(alpha = 0.55f)),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = telemetryColors.poor
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("quick_network_reset_button"),
-                shape = MaterialTheme.shapes.medium
-            ) {
-                Icon(Icons.Rounded.AirplanemodeActive, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "إعادة تعيين الشبكة السريعة (وضع الطيران)",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = { dispatchControl(NetworkControlActions.openInternetPanel(context)) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .testTag("internet_panel_button"),
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(s.quickInternetPanelBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+
+                    FilledTonalButton(
+                        onClick = onQuickDiagnosticsClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .testTag("quick_diagnostics_button"),
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Icon(Icons.Rounded.NetworkCheck, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(s.checkNetworkNowBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onStartQuickNetworkReset,
+                    border = BorderStroke(1.dp, telemetryColors.poor.copy(alpha = 0.50f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = telemetryColors.poor.copy(alpha = 0.06f),
+                        contentColor = telemetryColors.poor
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("quick_network_reset_button"),
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Icon(Icons.Rounded.AirplanemodeActive, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = s.quickNetworkResetBtn,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                    )
+                }
             }
         }
 
@@ -474,8 +518,9 @@ fun ControlDashboardScreen(
             }
 
             Card(
-                shape = MaterialTheme.shapes.medium,
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 border = BorderStroke(1.dp, quotaColor.copy(alpha = 0.4f)),
                 onClick = onOpenDataUsageClick,
                 modifier = Modifier
@@ -485,50 +530,54 @@ fun ControlDashboardScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp)
+                        .padding(16.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.DataUsage,
-                                contentDescription = null,
-                                tint = quotaColor
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = quotaColor.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, quotaColor.copy(alpha = 0.30f)),
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DataUsage,
+                                        contentDescription = null,
+                                        tint = quotaColor,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = "مراقب استهلاك البيانات وحدود الباقة",
+                                    text = s.dataUsageMonitorCardTitle,
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = if (usage.hasUsageAccess) {
-                                        "${usage.apps.size} تطبيق • ${formatDataSize(usage.cycleMobileBytes)} من ${prefs.monthlyDataLimitGb.roundToInt()} GB"
+                                        "${usage.apps.size} ${s.dataUsageAppsCountPrefix} • ${formatDataSize(usage.cycleMobileBytes)} / ${prefs.monthlyDataLimitGb.roundToInt()} GB"
                                     } else {
-                                        "اضغط لعرض الرسوم البيانية وتفعيل تحليل التطبيقات"
+                                        s.dataUsageTapSubtitle
                                     },
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
 
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = quotaColor.copy(alpha = 0.16f)
-                        ) {
-                            Text(
-                                text = "$pct%",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = quotaColor,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
+                        NocStatusPill(
+                            text = "$pct%",
+                            color = quotaColor,
+                            showDot = false,
+                            isMono = true
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -536,7 +585,7 @@ fun ControlDashboardScreen(
                         progress = { ratio.coerceAtLeast(0.02f) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(7.dp)
+                            .height(6.dp)
                             .clip(RoundedCornerShape(50)),
                         color = quotaColor,
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -544,6 +593,7 @@ fun ControlDashboardScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     FilledTonalButton(
                         onClick = onOpenDataUsageClick,
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
@@ -551,38 +601,78 @@ fun ControlDashboardScreen(
                     ) {
                         Icon(Icons.Rounded.DataUsage, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("عرض الرسوم البيانية واستهلاك كل تطبيق")
+                        Text(s.dataUsageViewChartsBtn)
                     }
                 }
             }
         }
 
+        // 3.7 Recharts Signal Fluctuation Chart (Local Room Database)
+        item {
+            RechartsSignalFluctuationCard(
+                recordedFluctuations = state.signalFluctuations,
+                onRecordCurrentSnapshot = onRecordCurrentSignal,
+                onSeedSampleFluctuations = onSeedSampleFluctuations,
+                onPruneOldRecords = onPruneFluctuations
+            )
+        }
+
+        // 3.8 Network Scan Service Card
+        item {
+            NetworkScanCard(
+                isScanning = state.isNetworkScanning,
+                scanResult = state.networkScanResult,
+                onRunScan = onRunNetworkScan
+            )
+        }
+
+        // 3.9 AI Data Analyst Card
+        item {
+            AiDataAnalystCard(
+                isAnalyzing = state.isAiAnalyzing,
+                aiReport = state.aiReport,
+                aiProvider = state.preferences.aiProvider,
+                openRouterModel = state.preferences.openRouterModel,
+                onSetAiProvider = onSetAiProvider,
+                onRunAiAnalysis = onRunAiAnalysis
+            )
+        }
+
         // 4. Network Control Deck Title
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.control_deck_title),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                OutlinedButton(
-                    onClick = { dispatchControl(NetworkControlActions.openTestingDialerCode(context)) },
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("dialer_code_button"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            Column {
+                NocHairlineDivider(verticalPadding = 4.dp)
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Dialpad,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                    Text(
+                        text = stringResource(R.string.control_deck_title),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onBackground
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("*#*#4636#*#*", fontFamily = JetBrainsMonoFontFamily)
+                    OutlinedButton(
+                        onClick = { dispatchControl(NetworkControlActions.openTestingDialerCode(context)) },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("dialer_code_button"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Dialpad,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "*#*#4636#*#*",
+                            style = MaterialTheme.typography.labelMedium.tabularMono()
+                        )
+                    }
                 }
             }
         }
@@ -593,66 +683,66 @@ fun ControlDashboardScreen(
                 val twoColumns = maxWidth >= 560.dp
                 val tiles = listOf(
                     ControlTileSpec(
-                        title = "قائمة الراديو المخفية (4G/5G)",
-                        subtitle = "تثبيت نوع الشبكة NR/LTE ومعلومات الراديو",
+                        title = s.tileRadioTitle,
+                        subtitle = s.tileRadioSub,
                         icon = Icons.Rounded.SettingsInputAntenna,
                         accent = telemetryColors.excellent,
                         tag = "control_radio_info",
                         action = { dispatchControl(NetworkControlActions.openRadioInfoMenu(context)) }
                     ),
                     ControlTileSpec(
-                        title = "إعدادات شبكة الجوال",
-                        subtitle = "البيانات، التجوال، وتفضيل 5G/4G",
+                        title = s.tileMobileTitle,
+                        subtitle = s.tileMobileSub,
                         icon = Icons.Rounded.SimCard,
                         accent = telemetryColors.good,
                         tag = "control_mobile_settings",
                         action = { dispatchControl(NetworkControlActions.openMobileNetworkSettings(context)) }
                     ),
                     ControlTileSpec(
-                        title = "اختيار مشغل الشبكة",
-                        subtitle = "البحث اليدوي أو التلقائي عن الأبراج",
+                        title = s.tileOperatorTitle,
+                        subtitle = s.tileOperatorSub,
                         icon = Icons.Rounded.CellTower,
-                        accent = Color(0xFF8B7BFF),
+                        accent = telemetryColors.excellent,
                         tag = "control_operator",
                         action = { dispatchControl(NetworkControlActions.openOperatorSelection(context)) }
                     ),
                     ControlTileSpec(
-                        title = "نقاط الوصول (APN)",
-                        subtitle = "إدارة وتعديل بوابات اتصال الشريحة",
+                        title = s.tileApnTitle,
+                        subtitle = s.tileApnSub,
                         icon = Icons.Rounded.Router,
                         accent = telemetryColors.fair,
                         tag = "control_apn",
                         action = { dispatchControl(NetworkControlActions.openApnSettings(context)) }
                     ),
                     ControlTileSpec(
-                        title = "إعادة تعيين الشبكة السريعة",
-                        subtitle = "تفعيل وضع الطيران وإيقافه خلال ثوانٍ لاختيار أقوى برج",
+                        title = s.tileResetTitle,
+                        subtitle = s.tileResetSub,
                         icon = Icons.Rounded.AirplanemodeActive,
                         accent = telemetryColors.poor,
                         tag = "control_airplane",
                         action = onStartQuickNetworkReset
                     ),
                     ControlTileSpec(
-                        title = "موفر واستهلاك البيانات",
-                        subtitle = "التحكم في استهلاك التطبيقات بالخلفية",
+                        title = s.tileDataSaverTitle,
+                        subtitle = s.tileDataSaverSub,
                         icon = Icons.Rounded.DataSaverOn,
                         accent = telemetryColors.excellent,
                         tag = "control_data_saver",
                         action = { dispatchControl(NetworkControlActions.openDataSaverSettings(context)) }
                     ),
                     ControlTileSpec(
-                        title = "إعدادات الواي فاي",
-                        subtitle = "التبديل السريع بين الشبكات اللاسلكية",
+                        title = s.tileWifiTitle,
+                        subtitle = s.tileWifiSub,
                         icon = Icons.Rounded.Wifi,
                         accent = telemetryColors.good,
                         tag = "control_wifi",
                         action = { dispatchControl(NetworkControlActions.openWifiSettings(context)) }
                     ),
                     ControlTileSpec(
-                        title = "الشبكات الخاصة (VPN)",
-                        subtitle = "مراقبة وإدارة أنفاق الاتصال المشفرة",
+                        title = s.tileVpnTitle,
+                        subtitle = s.tileVpnSub,
                         icon = Icons.Rounded.VpnLock,
-                        accent = Color(0xFF38BDF8),
+                        accent = telemetryColors.good,
                         tag = "control_vpn",
                         action = { dispatchControl(NetworkControlActions.openVpnSettings(context)) }
                     )
@@ -718,8 +808,8 @@ private fun ThroughputMiniPill(
 ) {
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = color.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.4f))
+        color = color.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.40f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -734,8 +824,7 @@ private fun ThroughputMiniPill(
             Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = label,
-                fontFamily = JetBrainsMonoFontFamily,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelSmall.tabularMono().copy(fontWeight = FontWeight.Bold),
                 color = color
             )
         }

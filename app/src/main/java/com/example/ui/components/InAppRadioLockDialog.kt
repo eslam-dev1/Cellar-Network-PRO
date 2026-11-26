@@ -37,6 +37,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.network.InAppRadioLockDialogState
+import com.example.data.network.PreferredNetworkTarget
+import com.example.ui.i18n.appStrings
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalTelemetryColors
 
@@ -52,7 +54,15 @@ fun InAppRadioLockDialog(
     if (!state.isVisible) return
 
     val context = LocalContext.current
+    val s = appStrings()
     val telemetryColors = LocalTelemetryColors.current
+    val localizedTargetName = when (state.target) {
+        PreferredNetworkTarget.AUTO_5G -> s.modeAutoFull
+        PreferredNetworkTarget.NR_ONLY_5G -> s.mode5gFull
+        PreferredNetworkTarget.LTE_ONLY_4G -> s.mode4gFull
+        PreferredNetworkTarget.WCDMA_3G -> s.mode3gFull
+        PreferredNetworkTarget.GSM_2G -> s.mode2gFull
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -65,7 +75,7 @@ fun InAppRadioLockDialog(
         },
         title = {
             Text(
-                text = "تثبيت وضع «${state.target.fullLabel}»",
+                text = "${s.radioLockModeTitlePrefix} $localizedTargetName",
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
             )
         },
@@ -89,12 +99,12 @@ fun InAppRadioLockDialog(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "حالة المودم الحالية: ${state.modemStatus.activeLockSummary}",
+                            text = "${s.radioLockCurrentModemPrefix} ${state.modemStatus.activeLockSummary}",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = telemetryColors.good
                         )
                         Text(
-                            text = "الخيار المطلوب في شاشة الراديو: ${state.target.radioInfoOptionLabel}",
+                            text = "${s.radioLockRequiredOptionPrefix} ${state.target.radioInfoOptionLabel}",
                             fontFamily = JetBrainsMonoFontFamily,
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = telemetryColors.excellent
@@ -115,7 +125,7 @@ fun InAppRadioLockDialog(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("فتح قائمة الراديو المباشرة (${state.target.radioInfoOptionLabel})")
+                    Text("${s.radioLockOpenMenuBtn} (${state.target.radioInfoOptionLabel})")
                 }
 
                 Row(
@@ -151,7 +161,7 @@ fun InAppRadioLockDialog(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("تحقق الآن", maxLines = 1)
+                        Text(s.radioLockRetryBtn, maxLines = 1)
                     }
                 }
 
@@ -172,7 +182,7 @@ fun InAppRadioLockDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "للمستخدمين المتقدمين (أمر ADB للتفعيل من التطبيق):",
+                                    text = s.radioLockAdbHint,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.weight(1f)
@@ -181,7 +191,7 @@ fun InAppRadioLockDialog(
                                     onClick = {
                                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                         clipboard?.setPrimaryClip(ClipData.newPlainText("NetControl ADB", state.adbCommand))
-                                        onShowMessage("تم نسخ أمر ADB للتفعيل المباشر")
+                                        onShowMessage(s.radioLockAdbCopiedMsg)
                                     },
                                     modifier = Modifier.testTag("inapp_lock_copy_adb_button")
                                 ) {
@@ -191,7 +201,7 @@ fun InAppRadioLockDialog(
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("نسخ")
+                                    Text(s.copy)
                                 }
                             }
                             Spacer(modifier = Modifier.height(4.dp))
@@ -211,7 +221,7 @@ fun InAppRadioLockDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("inapp_lock_dismiss_button")
             ) {
-                Text("إغلاق")
+                Text(s.close)
             }
         }
     )

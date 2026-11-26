@@ -6,13 +6,14 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [DiagnosticLogEntity::class, SignalSpotEntity::class],
-    version = 3,
+    entities = [DiagnosticLogEntity::class, SignalSpotEntity::class, SignalFluctuationEntity::class],
+    version = 4,
     exportSchema = false
 )
 abstract class NetworkDatabase : RoomDatabase() {
     abstract fun diagnosticLogDao(): DiagnosticLogDao
     abstract fun signalSpotDao(): SignalSpotDao
+    abstract fun signalFluctuationDao(): SignalFluctuationDao
 
     companion object {
         @Volatile

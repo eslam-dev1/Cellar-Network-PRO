@@ -37,4 +37,6 @@
     <string name="cd_widget_speed">أيقونة اختبار السرعة</string>
     <string name="field_test_mode_title">وضع الاختبار الميداني</string>
     <string name="field_test_mode_subtitle">تفاصيل هندسية لحظية للبرج، النطاق الترددي، والناقل</string>
+    <string name="ai_analyst_title">محلل شبكة الذكاء الاصطناعي</string>
+    <string name="ai_analyst_subtitle">تحليل فوري لأداء الشبكة، جودة الإشارة، وتقديم توصيات ذكية عبر Gemini AI</string>
 </resources>

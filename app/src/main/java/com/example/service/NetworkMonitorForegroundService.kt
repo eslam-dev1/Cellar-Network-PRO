@@ -25,6 +25,7 @@ import com.example.data.network.NetworkTelemetrySnapshot
 import com.example.data.network.PreferredNetworkTarget
 import com.example.data.network.SignalAlertNotifier
 import com.example.data.network.TransportType
+import com.example.ui.i18n.AppStrings
 import com.example.widget.NetworkWidgetUpdater
 import com.example.widget.WidgetDataReader
 import kotlinx.coroutines.CoroutineScope
@@ -99,6 +100,7 @@ class NetworkMonitorForegroundService : Service() {
 
     private var monitorsStarted = false
     private var latestPrefs = UserPreferences()
+    private var latestLang: String = AppStrings.resolveLanguage("system")
     private var latestBatterySavingActive = false
     private var latestSyncIntervalSec = 10
     private var latestSpeedLog: DiagnosticLogEntity? = null
@@ -220,6 +222,7 @@ class NetworkMonitorForegroundService : Service() {
                         return@collect
                     }
 
+                    val newLang = AppStrings.resolveLanguage(prefs.appLanguage)
                     val batterySaving = computeIsBatterySaverActive(battery, prefs)
                     val syncIntervalSec = if (batterySaving) {
                         45
@@ -227,15 +230,19 @@ class NetworkMonitorForegroundService : Service() {
                         maxOf(prefs.refreshIntervalSec * 5, 10)
                     }
                     val modeChanged = batterySaving != latestBatterySavingActive ||
-                        syncIntervalSec != latestSyncIntervalSec
+                        syncIntervalSec != latestSyncIntervalSec ||
+                        newLang != latestLang
 
                     latestBatterySavingActive = batterySaving
                     latestSyncIntervalSec = syncIntervalSec
+                    latestLang = newLang
 
+                    telemetryMonitor.setLanguage(newLang)
                     telemetryMonitor.setBatterySaverMode(batterySaving)
                     telemetryMonitor.setCustomPollingIntervalSec(syncIntervalSec)
 
                     if (modeChanged) {
+                        ensureNotificationChannel()
                         val snap = telemetryMonitor.snapshot.value
                         pushLiveCacheAndWidget(snap, forcePush = true)
                         updateOngoingNotification(snap, force = true)
@@ -371,13 +378,24 @@ class NetworkMonitorForegroundService : Service() {
                 } else {
                     PreferredNetworkTarget.LTE_ONLY_4G
                 }
+                val reason = when (latestLang) {
+                    "en" -> "Sustained weak signal detected in background (${snap.cellularTechLabel})."
+                    "zh" -> "后台检测到持续弱信号 (${snap.cellularTechLabel})。"
+                    "ru" -> "В фоне обнаружен устойчивый слабый сигнал (${snap.cellularTechLabel})."
+                    "hi" -> "पृष्ठभूमि में लगातार कमज़ोर सिग्नल पाया गया (${snap.cellularTechLabel})।"
+                    "es" -> "Señal débil sostenida detectada en segundo plano (${snap.cellularTechLabel})."
+                    "tr" -> "Arka planda sürekli zayıf sinyal algılandı (${snap.cellularTechLabel})."
+                    "fr" -> "Signal faible prolongé détecté en arrière-plan (${snap.cellularTechLabel})."
+                    else -> "رُصد ضعف مستمر للإشارة في الخلفية (${snap.cellularTechLabel})."
+                }
                 signalNotifier.postCriticalSignalNotification(
                     signalDbm = dbm,
                     elapsedSeconds = elapsedSec,
                     recommendedTarget = recommended,
-                    recommendationReason = "رُصد ضعف مستمر للإشارة في الخلفية (${snap.cellularTechLabel}).",
+                    recommendationReason = reason,
                     soundEnabled = prefs.criticalSignalSoundEnabled,
-                    vibrationEnabled = prefs.criticalSignalVibrationEnabled
+                    vibrationEnabled = prefs.criticalSignalVibrationEnabled,
+                    languageCode = latestLang
                 )
             }
         }
@@ -410,16 +428,17 @@ class NetworkMonitorForegroundService : Service() {
     ) {
         val nowMs = System.currentTimeMillis()
         val cooldownMs = if (latestBatterySavingActive) 25_000L else 8_000L
+        val s = AppStrings.forLanguage(latestLang)
         val netLabel = when (snap.activeTransport) {
             TransportType.WIFI -> "Wi-Fi"
             TransportType.CELLULAR -> snap.cellularTechLabel
-            else -> snap.activeTransport.arabicLabel
+            else -> snap.activeTransport.localizedLabel(s)
         }
         val dbmText = snap.signalDbm?.let { "$it dBm" } ?: "-- dBm"
         val speedText = latestSpeedLog?.downloadMbps?.let {
             String.format(Locale.US, "↓%.1f Mbps", it)
         } ?: "--"
-        val summaryKey = "$netLabel|$dbmText|$speedText|$latestBatterySavingActive"
+        val summaryKey = "$latestLang|$netLabel|$dbmText|$speedText|$latestBatterySavingActive"
 
         if (!force && (summaryKey == lastNotifSummary || (nowMs - lastNotifUpdateMillis) < cooldownMs)) {
             return
@@ -465,27 +484,85 @@ class NetworkMonitorForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val lang = latestLang
+        val s = AppStrings.forLanguage(lang)
         val netLabel = when (snap.activeTransport) {
             TransportType.WIFI -> "Wi-Fi"
             TransportType.CELLULAR -> "${snap.cellularTechLabel} • ${snap.carrierName}"
-            else -> snap.activeTransport.arabicLabel
+            else -> snap.activeTransport.localizedLabel(s)
         }
         val dbmText = snap.signalDbm?.let { "$it dBm" } ?: "-- dBm"
         val speedSummary = latestSpeedLog?.let { log ->
             val dl = log.downloadMbps?.let { String.format(Locale.US, "↓%.1f", it) } ?: "--"
             val ul = log.uploadMbps?.let { String.format(Locale.US, "↑%.1f", it) } ?: "--"
-            " • آخر سرعة $dl $ul Mbps"
+            when (lang) {
+                "en" -> " • Last speed $dl $ul Mbps"
+                "zh" -> " • 上次测速 $dl $ul Mbps"
+                "ru" -> " • Посл. тест $dl $ul Mbps"
+                "hi" -> " • पिछली गति $dl $ul Mbps"
+                "es" -> " • Últ. velocidad $dl $ul Mbps"
+                "tr" -> " • Son hız $dl $ul Mbps"
+                "fr" -> " • Dernier débit $dl $ul Mbps"
+                else -> " • آخر سرعة $dl $ul Mbps"
+            }
         } ?: ""
 
+        val secUnit = s.secondsUnit
         val modeSuffix = if (latestBatterySavingActive) {
-            "توفير طاقة (${latestSyncIntervalSec}ث)"
+            when (lang) {
+                "en" -> "Battery saver ($latestSyncIntervalSec$secUnit)"
+                "zh" -> "省电模式 ($latestSyncIntervalSec$secUnit)"
+                "ru" -> "Экономия ($latestSyncIntervalSec$secUnit)"
+                "hi" -> "बैटरी सेवर ($latestSyncIntervalSec$secUnit)"
+                "es" -> "Ahorro batería ($latestSyncIntervalSec$secUnit)"
+                "tr" -> "Pil tasarrufu ($latestSyncIntervalSec$secUnit)"
+                "fr" -> "Éco batterie ($latestSyncIntervalSec$secUnit)"
+                else -> "توفير طاقة ($latestSyncIntervalSec$secUnit)"
+            }
         } else {
-            "مراقبة حية (${latestSyncIntervalSec}ث)"
+            when (lang) {
+                "en" -> "Live monitor ($latestSyncIntervalSec$secUnit)"
+                "zh" -> "实时监测 ($latestSyncIntervalSec$secUnit)"
+                "ru" -> "Мониторинг ($latestSyncIntervalSec$secUnit)"
+                "hi" -> "लाइव मॉनिटर ($latestSyncIntervalSec$secUnit)"
+                "es" -> "Monitor en vivo ($latestSyncIntervalSec$secUnit)"
+                "tr" -> "Canlı izleme ($latestSyncIntervalSec$secUnit)"
+                "fr" -> "Moniteur direct ($latestSyncIntervalSec$secUnit)"
+                else -> "مراقبة حية ($latestSyncIntervalSec$secUnit)"
+            }
+        }
+
+        val appTitle = when (lang) {
+            "en", "zh", "es", "fr" -> "NetControl PRO"
+            "ru" -> "Сеть PRO"
+            "hi" -> "नेटवर्क कंट्रोल"
+            "tr" -> "Ağ Kontrol PRO"
+            else -> "تحكم الشبكة"
+        }
+        val refreshAction = when (lang) {
+            "en" -> "Refresh Widget"
+            "zh" -> "刷新小组件"
+            "ru" -> "Обновить виджет"
+            "hi" -> "विजेट रिफ्रेश"
+            "es" -> "Actualizar widget"
+            "tr" -> "Widget'ı Yenile"
+            "fr" -> "Actualiser widget"
+            else -> "تحديث الودجت"
+        }
+        val stopAction = when (lang) {
+            "en" -> "Stop Monitoring"
+            "zh" -> "停止监测"
+            "ru" -> "Остановить"
+            "hi" -> "मॉनिटर रोकें"
+            "es" -> "Detener monitor"
+            "tr" -> "İzlemeyi Durdur"
+            "fr" -> "Arrêter le suivi"
+            else -> "إيقاف المراقبة"
         }
 
         return NotificationCompat.Builder(this, FG_CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("تحكم الشبكة • $dbmText ($netLabel)")
+            .setContentTitle("$appTitle • $dbmText ($netLabel)")
             .setContentText("$modeSuffix$speedSummary")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -493,8 +570,8 @@ class NetworkMonitorForegroundService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setContentIntent(openPendingIntent)
-            .addAction(0, "تحديث الودجت", refreshPendingIntent)
-            .addAction(0, "إيقاف المراقبة", stopPendingIntent)
+            .addAction(0, refreshAction, refreshPendingIntent)
+            .addAction(0, stopAction, stopPendingIntent)
             .build()
     }
 
@@ -502,16 +579,41 @@ class NetworkMonitorForegroundService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 ?: return
-            if (manager.getNotificationChannel(FG_CHANNEL_ID) == null) {
+            val channelName = when (latestLang) {
+                "en" -> "Continuous Network & Widget Monitor"
+                "zh" -> "网络与小组件持续监测"
+                "ru" -> "Фоновый мониторинг сети и виджета"
+                "hi" -> "निरंतर नेटवर्क और विजेट मॉनिटर"
+                "es" -> "Monitor continuo de red y widget"
+                "tr" -> "Sürekli Ağ ve Widget İzleyici"
+                "fr" -> "Suivi réseau continu et widget"
+                else -> "المراقبة المستمرة للشبكة والودجت"
+            }
+            val channelDesc = when (latestLang) {
+                "en" -> "Automatically updates signal strength and speed test results on the home screen widget"
+                "zh" -> "在桌面小组件上自动更新信号强度与测速结果"
+                "ru" -> "Автообновление уровня сигнала и скорости на виджете рабочего стола"
+                "hi" -> "होम स्क्रीन विजेट पर सिग्नल शक्ति और स्पीड टेस्ट स्वतः अपडेट करता है"
+                "es" -> "Actualiza automáticamente señal y velocidad en el widget de inicio"
+                "tr" -> "Ana ekran widget'ında sinyal gücü ve hız testi sonuçlarını otomatik günceller"
+                "fr" -> "Met à jour automatiquement le signal et le débit sur le widget d'accueil"
+                else -> "تحديث قوة الإشارة ونتائج السرعة تلقائياً على ودجت الشاشة الرئيسية"
+            }
+            val existing = manager.getNotificationChannel(FG_CHANNEL_ID)
+            if (existing == null) {
                 val channel = NotificationChannel(
                     FG_CHANNEL_ID,
-                    "المراقبة المستمرة للشبكة والودجت",
+                    channelName,
                     NotificationManager.IMPORTANCE_LOW
                 ).apply {
-                    description = "تحديث قوة الإشارة ونتائج السرعة تلقائياً على ودجت الشاشة الرئيسية"
+                    description = channelDesc
                     setShowBadge(false)
                 }
                 manager.createNotificationChannel(channel)
+            } else {
+                existing.name = channelName
+                existing.description = channelDesc
+                manager.createNotificationChannel(existing)
             }
         }
     }

@@ -37,4 +37,6 @@
     <string name="cd_widget_speed">Speed test icon</string>
     <string name="field_test_mode_title">Field Test Mode</string>
     <string name="field_test_mode_subtitle">Real-time RF engineering details for towers, bandwidth, and carrier</string>
+    <string name="ai_analyst_title">AI Network Analyst</string>
+    <string name="ai_analyst_subtitle">Instant AI analysis of network performance, signal quality, and smart recommendations</string>
 </resources>

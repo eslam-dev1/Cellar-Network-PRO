@@ -1,0 +1,42 @@
+<resources>
+    <string name="app_name">NetControl</string>
+    <string name="nav_control">Contrôle</string>
+    <string name="nav_quick_settings">Raccourcis</string>
+    <string name="nav_telemetry">Moniteur</string>
+    <string name="nav_diagnostics">Diagnostic</string>
+    <string name="nav_settings">Paramètres</string>
+    <string name="nav_prof_tools">Outils Pro</string>
+
+    <string name="quick_settings_title">Paramètres réseau rapides</string>
+    <string name="quick_settings_subtitle">Accès direct aux réglages mobiles, données et itinérance</string>
+
+    <string name="hero_subtitle">Centre de commande et de supervision réseau</string>
+    <string name="status_connected">Connecté</string>
+    <string name="status_disconnected">Déconnecté</string>
+    <string name="status_limited">Sans accès Internet</string>
+
+    <string name="permission_banner_title">Activer la lecture SIM et signal</string>
+    <string name="permission_banner_desc">Accordez les autorisations Téléphone et Position approximative pour afficher précisément l\'opérateur, le type de réseau (5G/4G) et les antennes.</string>
+    <string name="permission_grant_btn">Accorder les accès</string>
+
+    <string name="control_deck_title">Outils rapides de contrôle réseau</string>
+    <string name="diagnostics_title">Diagnostic qualité et latence</string>
+    <string name="settings_title">Préférences et autorisations</string>
+
+    <string name="cd_hero_banner">Arrière-plan du moniteur réseau</string>
+    <string name="cd_signal_gauge">Jauge de puissance du signal mobile</string>
+    <string name="cd_live_chart">Graphique temps réel signal et débit</string>
+    <string name="data_usage_monitor_title">Moniteur d\'utilisation des données</string>
+    <string name="data_usage_monitor_subtitle">Analyse graphique de la consommation par appli et limites de forfait</string>
+    <string name="cd_data_donut_chart">Graphique de répartition par application</string>
+    <string name="cd_data_daily_chart">Graphique de consommation quotidienne</string>
+    <string name="widget_name">Signal &amp; Débit</string>
+    <string name="widget_description">Affiche la puissance du signal en direct (dBm) et le dernier test de débit sur votre écran d\'accueil sans ouvrir l\'application.</string>
+    <string name="cd_widget_refresh">Actualiser le signal et le test de débit</string>
+    <string name="cd_widget_signal">Icône de puissance du signal</string>
+    <string name="cd_widget_speed">Icône de test de débit</string>
+    <string name="field_test_mode_title">Mode Field Test</string>
+    <string name="field_test_mode_subtitle">Détails d\'ingénierie RF en temps réel des antennes, bande passante et porteuse</string>
+    <string name="ai_analyst_title">Analyste réseau IA</string>
+    <string name="ai_analyst_subtitle">Analyse IA instantanée des performances réseau, de la qualité du signal et recommandations</string>
+</resources>

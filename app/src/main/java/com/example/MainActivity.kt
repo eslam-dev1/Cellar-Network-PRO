@@ -1,10 +1,14 @@
 package com.example
 
+import android.content.ContextWrapper
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
+import com.example.util.configureAppCheck
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import java.util.Locale
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +42,7 @@ import androidx.compose.material.icons.rounded.SettingsInputAntenna
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +55,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -63,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -90,6 +97,9 @@ import com.example.ui.NetworkViewModel
 import com.example.ui.components.AutoSwitchSuggestionBanner
 import com.example.ui.components.InAppRadioLockDialog
 import com.example.ui.components.QuickNetworkResetDialog
+import com.example.ui.i18n.AppStrings
+import com.example.ui.i18n.LocalAppLanguage
+import com.example.ui.i18n.appStrings
 import com.example.ui.screens.ControlDashboardScreen
 import com.example.ui.screens.DataUsageScreen
 import com.example.ui.screens.DiagnosticsScreen
@@ -124,6 +134,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         pendingStartRoute = intent?.getStringExtra(EXTRA_START_ROUTE)
         setContent {
@@ -141,29 +152,39 @@ class MainActivity : ComponentActivity() {
                 onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
             }
 
-            val currentLang = uiState.preferences.appLanguage
-            val localeTag = if (currentLang == "system") {
-                java.util.Locale.getDefault().toLanguageTag()
-            } else {
-                currentLang
-            }
-            LaunchedEffect(localeTag) {
+            val baseContext = LocalContext.current
+            val baseConfig = LocalConfiguration.current
+            val resolvedLang = AppStrings.resolveLanguage(uiState.preferences.appLanguage)
+            val targetLocale = remember(resolvedLang) { Locale.forLanguageTag(resolvedLang) }
+
+            LaunchedEffect(targetLocale) {
                 try {
-                    androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
-                        androidx.core.os.LocaleListCompat.forLanguageTags(localeTag)
-                    )
+                    Locale.setDefault(targetLocale)
                 } catch (_: Exception) {
                 }
             }
 
-            val isRtl = when (currentLang) {
-                "ar" -> true
-                "en", "zh", "ru" -> false
-                else -> java.util.Locale.getDefault().language.equals("ar", ignoreCase = true)
+            val localizedConfig = remember(resolvedLang, baseConfig) {
+                Configuration(baseConfig).apply {
+                    setLocale(targetLocale)
+                    setLayoutDirection(targetLocale)
+                }
             }
-            val layoutDir = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+            val localizedContext = remember(resolvedLang, localizedConfig, baseContext) {
+                val configCtx = baseContext.createConfigurationContext(localizedConfig)
+                object : ContextWrapper(baseContext) {
+                    override fun getResources() = configCtx.resources
+                    override fun getAssets() = configCtx.assets
+                }
+            }
+            val layoutDir = if (resolvedLang == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr
 
-            CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedConfig,
+                LocalLayoutDirection provides layoutDir,
+                LocalAppLanguage provides resolvedLang
+            ) {
                 NetControlTheme(themeMode = uiState.preferences.themeMode) {
                     NetControlRoot(
                         viewModel = viewModel,
@@ -196,6 +217,7 @@ private fun NetControlRoot(
     onConsumedStartRoute: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val s = appStrings()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -302,122 +324,134 @@ private fun NetControlRoot(
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
-                CenterAlignedTopAppBar(
-                    navigationIcon = {
-                        if (isSecondaryScreen) {
-                            IconButton(
-                                onClick = { navController.popBackStack() },
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag(
-                                        if (isFieldTestRoute) "field_test_back_button"
-                                        else "data_usage_back_button"
+                Column {
+                    CenterAlignedTopAppBar(
+                        navigationIcon = {
+                            if (isSecondaryScreen) {
+                                IconButton(
+                                    onClick = { navController.popBackStack() },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag(
+                                            if (isFieldTestRoute) "field_test_back_button"
+                                            else "data_usage_back_button"
+                                        )
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = s.back
                                     )
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = "العودة"
-                                )
+                                }
                             }
-                        }
-                    },
-                    title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = when {
-                                    isFieldTestRoute -> Icons.Rounded.SettingsInputAntenna
-                                    isDataUsageRoute -> Icons.Rounded.DataUsage
-                                    else -> Icons.Rounded.CellTower
-                                },
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(
-                                    when {
-                                        isFieldTestRoute -> R.string.field_test_mode_title
-                                        isDataUsageRoute -> R.string.data_usage_monitor_title
-                                        else -> R.string.app_name
-                                    }
-                                ),
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    },
-                    actions = {
-                        if (!isSecondaryScreen) {
-                            IconButton(
-                                onClick = ::openFieldTestMode,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("topbar_field_test_button")
-                            ) {
+                        },
+                        title = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = Icons.Rounded.SettingsInputAntenna,
-                                    contentDescription = stringResource(R.string.field_test_mode_title),
+                                    imageVector = when {
+                                        isFieldTestRoute -> Icons.Rounded.SettingsInputAntenna
+                                        isDataUsageRoute -> Icons.Rounded.DataUsage
+                                        else -> Icons.Rounded.CellTower
+                                    },
+                                    contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
-                            }
-                            IconButton(
-                                onClick = ::openDataUsageMonitor,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("topbar_data_usage_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DataUsage,
-                                    contentDescription = stringResource(R.string.data_usage_monitor_title),
-                                    tint = MaterialTheme.colorScheme.primary
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(
+                                        when {
+                                            isFieldTestRoute -> R.string.field_test_mode_title
+                                            isDataUsageRoute -> R.string.data_usage_monitor_title
+                                            else -> R.string.app_name
+                                        }
+                                    ),
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                        }
-                    },
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        titleContentColor = MaterialTheme.colorScheme.onBackground
+                        },
+                        actions = {
+                            if (!isSecondaryScreen) {
+                                IconButton(
+                                    onClick = ::openFieldTestMode,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("topbar_field_test_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SettingsInputAntenna,
+                                        contentDescription = stringResource(R.string.field_test_mode_title),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                IconButton(
+                                    onClick = ::openDataUsageMonitor,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("topbar_data_usage_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DataUsage,
+                                        contentDescription = stringResource(R.string.data_usage_monitor_title),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        },
+                        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background,
+                            titleContentColor = MaterialTheme.colorScheme.onBackground
+                        )
                     )
-                )
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+                }
             },
             bottomBar = {
                 if (!useRail && !isSecondaryScreen) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 4.dp
-                    ) {
-                        val scrollState = rememberScrollState()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(scrollState),
-                            horizontalArrangement = Arrangement.SpaceAround
+                    Column {
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 0.dp
                         ) {
-                            tabs.forEach { tab ->
-                                val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
-                                val labelText = stringResource(tab.titleRes)
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { navigateToTab(tab.route) },
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                            contentDescription = labelText
-                                        )
-                                    },
-                                    label = {
-                                        Text(
-                                            text = labelText,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            fontSize = 10.sp
-                                        )
-                                    },
-                                    modifier = Modifier
-                                        .width(72.dp)
-                                        .testTag(tab.testTag)
-                                )
+                            val scrollState = rememberScrollState()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(scrollState),
+                                horizontalArrangement = Arrangement.SpaceAround
+                            ) {
+                                tabs.forEach { tab ->
+                                    val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
+                                    val labelText = stringResource(tab.titleRes)
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { navigateToTab(tab.route) },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                contentDescription = labelText
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = labelText,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                fontSize = 10.sp
+                                            )
+                                        },
+                                        modifier = Modifier
+                                            .width(72.dp)
+                                            .testTag(tab.testTag)
+                                    )
+                                }
                             }
                         }
                     }
@@ -458,6 +492,10 @@ private fun NetControlRoot(
                             )
                         }
                     }
+                    VerticalDivider(
+                        thickness = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
                 }
 
                 Column(
@@ -510,6 +548,12 @@ private fun NetControlRoot(
                                     viewModel.applyPreferredNetworkModeInApp(target, ::showMessage)
                                 },
                                 onStartQuickNetworkReset = viewModel::startQuickNetworkReset,
+                                onRunNetworkScan = viewModel::runNetworkScan,
+                                onRunAiAnalysis = viewModel::runAiDataAnalysis,
+                                onSetAiProvider = viewModel::setAiProvider,
+                                onRecordCurrentSignal = viewModel::recordCurrentSignalSnapshotToDb,
+                                onSeedSampleFluctuations = viewModel::seedSampleFluctuations,
+                                onPruneFluctuations = viewModel::pruneOldFluctuations,
                                 onShowMessage = ::showMessage
                             )
                         }
@@ -594,7 +638,10 @@ private fun NetControlRoot(
                                 onRefreshHomeWidgets = viewModel::refreshHomeWidgets,
                                 onExportDiagnosticLogs = viewModel::exportDiagnosticLogsReport,
                                 onExportSignalSpots = viewModel::exportSignalCoverageSpotsReport,
-                                onShowMessage = ::showMessage
+                                onShowMessage = ::showMessage,
+                                onSetAiProvider = viewModel::setAiProvider,
+                                onSetOpenRouterApiKey = viewModel::setOpenRouterApiKey,
+                                onSetOpenRouterModel = viewModel::setOpenRouterModel
                             )
                         }
                         composable(ROUTE_PROF_TOOLS) {
@@ -631,8 +678,8 @@ private fun NetControlRoot(
             onSilentRevalidate = {
                 val ok = viewModel.runSilentConnectivityRevalidation()
                 showMessage(
-                    if (ok) "تم إرسال طلب إعادة فحص مسار الشبكة للنظام"
-                    else "تم تحديث قراءات الإشارة الحالية"
+                    if (ok) s.silentRevalidateOk
+                    else s.silentRevalidateUpdated
                 )
             },
             onRestartReset = viewModel::startQuickNetworkReset,

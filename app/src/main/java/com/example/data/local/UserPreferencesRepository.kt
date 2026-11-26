@@ -67,7 +67,10 @@ data class UserPreferences(
     val criticalSignalVibrationEnabled: Boolean = true,
     val backgroundMonitoringEnabled: Boolean = true,
     val routeTrackingEnabled: Boolean = true,
-    val appLanguage: String = "system"
+    val appLanguage: String = "system",
+    val aiProvider: String = "gemini",
+    val openRouterApiKey: String = "",
+    val openRouterModel: String = "meta-llama/llama-3.3-70b-instruct"
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -97,6 +100,9 @@ class UserPreferencesRepository(private val context: Context) {
         val BACKGROUND_MONITORING_ENABLED = booleanPreferencesKey("background_monitoring_enabled")
         val ROUTE_TRACKING_ENABLED = booleanPreferencesKey("route_tracking_enabled")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
+        val AI_PROVIDER = stringPreferencesKey("ai_provider")
+        val OPENROUTER_API_KEY = stringPreferencesKey("openrouter_api_key")
+        val OPENROUTER_MODEL = stringPreferencesKey("openrouter_model")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -124,7 +130,10 @@ class UserPreferencesRepository(private val context: Context) {
             criticalSignalVibrationEnabled = prefs[Keys.CRITICAL_SIGNAL_VIBRATION_ENABLED] ?: true,
             backgroundMonitoringEnabled = prefs[Keys.BACKGROUND_MONITORING_ENABLED] ?: true,
             routeTrackingEnabled = prefs[Keys.ROUTE_TRACKING_ENABLED] ?: true,
-            appLanguage = prefs[Keys.APP_LANGUAGE] ?: "system"
+            appLanguage = prefs[Keys.APP_LANGUAGE] ?: "system",
+            aiProvider = prefs[Keys.AI_PROVIDER] ?: "gemini",
+            openRouterApiKey = prefs[Keys.OPENROUTER_API_KEY] ?: "",
+            openRouterModel = prefs[Keys.OPENROUTER_MODEL] ?: "meta-llama/llama-3.3-70b-instruct"
         )
     }
 
@@ -239,5 +248,17 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setAppLanguage(lang: String) {
         context.dataStore.edit { it[Keys.APP_LANGUAGE] = lang }
+    }
+
+    suspend fun setAiProvider(provider: String) {
+        context.dataStore.edit { it[Keys.AI_PROVIDER] = provider }
+    }
+
+    suspend fun setOpenRouterApiKey(key: String) {
+        context.dataStore.edit { it[Keys.OPENROUTER_API_KEY] = key.trim() }
+    }
+
+    suspend fun setOpenRouterModel(model: String) {
+        context.dataStore.edit { it[Keys.OPENROUTER_MODEL] = model.trim().ifEmpty { "meta-llama/llama-3.3-70b-instruct" } }
     }
 }

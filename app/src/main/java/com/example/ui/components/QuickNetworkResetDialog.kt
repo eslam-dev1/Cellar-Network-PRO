@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.network.NetworkResetPhase
 import com.example.data.network.QuickResetState
+import com.example.ui.i18n.appStrings
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalTelemetryColors
 
@@ -66,6 +67,7 @@ fun QuickNetworkResetDialog(
 ) {
     if (!state.isDialogVisible) return
 
+    val s = appStrings()
     val telemetryColors = LocalTelemetryColors.current
     val haptic = LocalHapticFeedback.current
 
@@ -94,7 +96,7 @@ fun QuickNetworkResetDialog(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "إعادة تعيين الشبكة السريعة",
+                    text = s.resetDialogTitle,
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                 )
             }
@@ -117,12 +119,12 @@ fun QuickNetworkResetDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "حالة وضع الطيران بالنظام",
+                            text = s.resetAirplaneStatusLabel,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = if (state.isAirplaneModeOn) "مفعّل الآن" else "متوقف",
+                            text = if (state.isAirplaneModeOn) s.resetAirplaneOn else s.resetAirplaneOff,
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                             color = if (state.isAirplaneModeOn) telemetryColors.fair else telemetryColors.excellent
                         )
@@ -132,7 +134,7 @@ fun QuickNetworkResetDialog(
                 when (state.phase) {
                     NetworkResetPhase.AWAITING_AIRPLANE_ON, NetworkResetPhase.IDLE -> {
                         Text(
-                            text = "1. اختر مدة الانتظار في وضع الطيران، ثم افتح لوحة الاتصال أو وضع الطيران وفعّله. سيبدأ العداد تلقائياً فور تفعيله لإعادة ربط المودم بأقوى برج.",
+                            text = s.resetInstructions,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -142,7 +144,7 @@ fun QuickNetworkResetDialog(
                                 FilterChip(
                                     selected = state.holdDurationSec == sec,
                                     onClick = { onSelectHoldDuration(sec) },
-                                    label = { Text("$sec ثوانٍ") },
+                                    label = { Text("$sec ${s.secondsUnit}") },
                                     modifier = Modifier.testTag("reset_duration_chip_$sec")
                                 )
                             }
@@ -162,7 +164,7 @@ fun QuickNetworkResetDialog(
                             ) {
                                 Icon(Icons.Rounded.AirplanemodeActive, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("وضع الطيران", style = MaterialTheme.typography.labelMedium)
+                                Text(s.resetDialogOpenAirplane, style = MaterialTheme.typography.labelMedium)
                             }
                             OutlinedButton(
                                 onClick = onOpenInternetPanel,
@@ -174,7 +176,7 @@ fun QuickNetworkResetDialog(
                             ) {
                                 Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("لوحة الاتصال", style = MaterialTheme.typography.labelMedium)
+                                Text(s.resetDialogOpenPanel, style = MaterialTheme.typography.labelMedium)
                             }
                         }
 
@@ -189,7 +191,7 @@ fun QuickNetworkResetDialog(
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("إعادة فحص مسار الاتصال فوراً (بدون طيران)")
+                            Text(s.resetSilentCheckBtn)
                         }
                     }
 
@@ -234,7 +236,7 @@ fun QuickNetworkResetDialog(
                                     )
                                 }
                                 Text(
-                                    text = if (state.countdownRemainingSec > 0) "${state.countdownRemainingSec}ث" else "الآن",
+                                    text = if (state.countdownRemainingSec > 0) "${state.countdownRemainingSec}${s.resetSecondsShort}" else s.now,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 24.sp,
@@ -258,7 +260,7 @@ fun QuickNetworkResetDialog(
                                 ) {
                                     Icon(Icons.Rounded.AirplanemodeActive, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("إيقاف وضع الطيران والاتصال بأقوى برج")
+                                    Text(s.resetTurnOffAirplaneBtn)
                                 }
                             }
                         }
@@ -273,11 +275,11 @@ fun QuickNetworkResetDialog(
                             CircularProgressIndicator(modifier = Modifier.size(32.dp))
                             Column {
                                 Text(
-                                    text = "جارٍ البحث عن أقوى برج تغطية...",
+                                    text = s.resetSearchingTowerTitle,
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                                 )
                                 Text(
-                                    text = state.statusMessage.ifBlank { "ينتظر تسجيل المودم في الشبكة الخلوية وقياس الإشارة الجديدة" },
+                                    text = state.statusMessage.ifBlank { s.resetSearchingTowerDefault },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -326,22 +328,22 @@ fun QuickNetworkResetDialog(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "مقارنة الإشارة والبرج",
+                                        text = s.resetComparisonTitle,
                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                                     )
                                 }
                                 TelemetryKeyValueRow(
-                                    label = "قبل التعيين",
+                                    label = s.resetBeforeLabel,
                                     value = "${state.beforeDbm ?: "--"} dBm • ${state.beforeTech}"
                                 )
                                 TelemetryKeyValueRow(
-                                    label = "بعد التعيين",
+                                    label = s.resetAfterLabel,
                                     value = "${state.afterDbm ?: "--"} dBm$deltaText • ${state.afterTech}",
                                     valueColor = telemetryColors.excellent
                                 )
                                 if (state.beforeTower != "--" || state.afterTower != "--") {
                                     TelemetryKeyValueRow(
-                                        label = "البرج المتصل",
+                                        label = s.resetConnectedTowerLabel,
                                         value = "${state.beforeTower} ← ${state.afterTower}"
                                     )
                                 }
@@ -357,7 +359,7 @@ fun QuickNetworkResetDialog(
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("إعادة دورة جديدة")
+                            Text(s.resetNewCycleBtn)
                         }
                     }
                 }
@@ -368,7 +370,7 @@ fun QuickNetworkResetDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("reset_dialog_close_button")
             ) {
-                Text(if (state.phase == NetworkResetPhase.COMPLETED) "تم" else "إغلاق")
+                Text(if (state.phase == NetworkResetPhase.COMPLETED) s.done else s.close)
             }
         }
     )

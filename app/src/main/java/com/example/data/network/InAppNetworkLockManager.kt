@@ -9,9 +9,11 @@ import android.provider.Settings
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import com.example.ui.i18n.AppStrings
+import java.util.Locale
 
 data class ModemNetworkLockStatus(
-    val activeLockSummary: String = "تلقائي (غير مقفل)",
+    val activeLockSummary: String = "Auto",
     val detectedTargetId: String? = null,
     val hasCarrierPrivilege: Boolean = false,
     val hasWriteSecureSettings: Boolean = false,
@@ -48,7 +50,8 @@ class InAppNetworkLockManager(private val context: Context) {
         context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
 
     @SuppressLint("MissingPermission")
-    fun readCurrentLockStatus(): ModemNetworkLockStatus {
+    fun readCurrentLockStatus(languageCode: String = Locale.getDefault().language): ModemNetworkLockStatus {
+        val lang = AppStrings.resolveLanguage(languageCode)
         val tm = resolveActiveDataTelephonyManager()
         val hasCarrierPriv = try {
             tm.hasCarrierPrivileges()
@@ -60,7 +63,16 @@ class InAppNetworkLockManager(private val context: Context) {
             Manifest.permission.WRITE_SECURE_SETTINGS
         ) == PackageManager.PERMISSION_GRANTED
 
-        var lockSummary = "غير مقروء (تلقائي افتراضي)"
+        var lockSummary = when (lang) {
+            "en" -> "Unread (System Auto)"
+            "zh" -> "未读取 (系统默认自动)"
+            "ru" -> "Не прочитано (Авто)"
+            "hi" -> "अपठित (सिस्टम ऑटो)"
+            "es" -> "No leído (Automático del sistema)"
+            "tr" -> "Okunmadı (Sistem Otomatik)"
+            "fr" -> "Non lu (Auto système)"
+            else -> "غير مقروء (تلقائي افتراضي)"
+        }
         var detectedId: String? = null
         var canApplyDirect = hasCarrierPriv || hasWriteSecure
 
@@ -74,7 +86,7 @@ class InAppNetworkLockManager(private val context: Context) {
                     val mask = tm.getAllowedNetworkTypesForReason(
                         TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_USER
                     )
-                    val (label, matchedTarget) = interpretBitmask(mask)
+                    val (label, matchedTarget) = interpretBitmask(mask, lang)
                     lockSummary = label
                     detectedId = matchedTarget?.id
                 } catch (_: SecurityException) {
@@ -98,7 +110,7 @@ class InAppNetworkLockManager(private val context: Context) {
                 -1
             }
             if (rawMode >= 0) {
-                val (label, matchedTarget) = interpretGlobalMode(rawMode)
+                val (label, matchedTarget) = interpretGlobalMode(rawMode, lang)
                 lockSummary = label
                 detectedId = matchedTarget?.id
             }
@@ -118,7 +130,13 @@ class InAppNetworkLockManager(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun applyNetworkModeInApp(target: PreferredNetworkTarget): InAppLockOutcome {
+    fun applyNetworkModeInApp(
+        target: PreferredNetworkTarget,
+        languageCode: String = Locale.getDefault().language
+    ): InAppLockOutcome {
+        val lang = AppStrings.resolveLanguage(languageCode)
+        val strings = AppStrings.forLanguage(lang)
+        val targetLabel = target.localizedFullLabel(strings)
         val tm = resolveActiveDataTelephonyManager()
         val subId = resolveDefaultDataSubId()
 
@@ -129,15 +147,23 @@ class InAppNetworkLockManager(private val context: Context) {
                     TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_USER,
                     target.allowedNetworkTypesBitmask
                 )
-                val updatedStatus = readCurrentLockStatus()
+                val updatedStatus = readCurrentLockStatus(lang)
                 return InAppLockOutcome.AppliedDirectly(
                     target = target,
                     methodLabel = "TelephonyManager (API 31+)",
-                    message = "تم تطبيق وضع «${target.fullLabel}» مباشرة على المودم من داخل التطبيق",
+                    message = when (lang) {
+                        "en" -> "Applied \"$targetLabel\" directly to modem in-app"
+                        "zh" -> "已在应用内将调制解调器直接设置为「$targetLabel」"
+                        "ru" -> "Режим «$targetLabel» применён напрямую к модему"
+                        "hi" -> "ऐप के भीतर सीधे मॉडेम पर \"$targetLabel\" लागू किया गया"
+                        "es" -> "Se aplicó \"$targetLabel\" directamente al módem desde la aplicación"
+                        "tr" -> "\"$targetLabel\" uygulama içinden doğrudan modeme uygulandı"
+                        "fr" -> "\"$targetLabel\" appliqué directement au modem dans l'application"
+                        else -> "تم تطبيق وضع «$targetLabel» مباشرة على المودم من داخل التطبيق"
+                    },
                     status = updatedStatus
                 )
             } catch (_: SecurityException) {
-                // Standard non-carrier/non-system apps hit SecurityException here; continue to next direct path
             } catch (_: Exception) {
             }
         }
@@ -162,11 +188,20 @@ class InAppNetworkLockManager(private val context: Context) {
                     "preferred_network_mode",
                     target.globalModeValue
                 )
-                val updatedStatus = readCurrentLockStatus()
+                val updatedStatus = readCurrentLockStatus(lang)
                 return InAppLockOutcome.AppliedDirectly(
                     target = target,
                     methodLabel = "WRITE_SECURE_SETTINGS",
-                    message = "تم قفل المودم على «${target.fullLabel}» مباشرة من التطبيق",
+                    message = when (lang) {
+                        "en" -> "Locked modem to \"$targetLabel\" directly in-app"
+                        "zh" -> "已在应用内锁定调制解调器为「$targetLabel」"
+                        "ru" -> "Модем зафиксирован в режиме «$targetLabel»"
+                        "hi" -> "ऐप के भीतर मॉडेम को सीधे \"$targetLabel\" पर लॉक किया गया"
+                        "es" -> "Módem bloqueado en \"$targetLabel\" directamente desde la aplicación"
+                        "tr" -> "Modem uygulama içinden doğrudan \"$targetLabel\" moduna kilitlendi"
+                        "fr" -> "Modem verrouillé sur \"$targetLabel\" directement dans l'application"
+                        else -> "تم قفل المودم على «$targetLabel» مباشرة من التطبيق"
+                    },
                     status = updatedStatus
                 )
             } catch (_: Exception) {
@@ -174,13 +209,23 @@ class InAppNetworkLockManager(private val context: Context) {
         }
 
         // 3. Standard Android security restriction: inform cleanly in-app without forcing Phone Settings
-        val status = readCurrentLockStatus()
+        val status = readCurrentLockStatus(lang)
         val adbCmd = buildAdbEnableAndLockCommand(target, subId)
+        val reasonMsg = when (lang) {
+            "en" -> "Android blocks silent modem locking (${target.radioInfoOptionLabel}) without system or carrier privileges; use the direct Radio Info menu or ADB command inside this dialog."
+            "zh" -> "Android 禁止无系统或运营商权限的应用静默锁定调制解调器 (${target.radioInfoOptionLabel})；请使用此窗口内的射频菜单或 ADB 命令。"
+            "ru" -> "Android блокирует скрытую фиксацию модема (${target.radioInfoOptionLabel}) без системных прав; используйте меню Radio Info или команду ADB в этом окне."
+            "hi" -> "Android सिस्टम या कैरियर विशेषाधिकारों के बिना मॉडेम को साइलेंट लॉक करने (${target.radioInfoOptionLabel}) से रोकता है; इस डायलॉग के भीतर डायरेक्ट रेडियो जानकारी मेनू या ADB कमांड का उपयोग करें।"
+            "es" -> "Android bloquea el bloqueo silencioso del módem (${target.radioInfoOptionLabel}) sin privilegios de sistema o operador; usa el menú directo Radio Info o el comando ADB en este diálogo."
+            "tr" -> "Android, sistem veya operatör ayrıcalıkları olmadan sessiz modem kilitlemeyi (${target.radioInfoOptionLabel}) engeller; bu penceredeki doğrudan Radyo Bilgisi menüsünü veya ADB komutunu kullanın."
+            "fr" -> "Android bloque le verrouillage silencieux du modem (${target.radioInfoOptionLabel}) sans privilèges système ou opérateur ; utilisez le menu direct Radio Info ou la commande ADB dans cette fenêtre."
+            else -> "يحظر نظام أندرويد تعديل قفل المودم الصامت (${target.radioInfoOptionLabel}) للتطبيقات دون صلاحية النظام أو المشغل؛ استخدم التثبيت الفوري عبر قائمة الراديو المباشرة أو أمر ADB من داخل هذه النافذة."
+        }
         return InAppLockOutcome.RequiresPrivilegedBridge(
             target = target,
             status = status,
             adbCommand = adbCmd,
-            reasonMessage = "يحظر نظام أندرويد تعديل قفل المودم الصامت (${target.radioInfoOptionLabel}) للتطبيقات دون صلاحية النظام أو المشغل؛ استخدم التثبيت الفوري عبر قائمة الراديو المباشرة أو أمر ADB من داخل هذه النافذة."
+            reasonMessage = reasonMsg
         )
     }
 
@@ -228,9 +273,10 @@ class InAppNetworkLockManager(private val context: Context) {
         return "$grantCmd && $phoneCmd"
     }
 
-    private fun interpretBitmask(mask: Long): Pair<String, PreferredNetworkTarget?> {
+    private fun interpretBitmask(mask: Long, lang: String): Pair<String, PreferredNetworkTarget?> {
+        val strings = AppStrings.forLanguage(lang)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            return "غير متاح" to null
+            return strings.dataSaverUnavailable to null
         }
         val hasNr = (mask and TelephonyManager.NETWORK_TYPE_BITMASK_NR) != 0L
         val hasLte = (mask and TelephonyManager.NETWORK_TYPE_BITMASK_LTE) != 0L
@@ -239,30 +285,31 @@ class InAppNetworkLockManager(private val context: Context) {
 
         return when {
             hasNr && !hasLte && !hasWcdma && !hasGsm ->
-                "مقفل: 5G فقط (NR Only)" to PreferredNetworkTarget.NR_ONLY_5G
+                strings.mode5gFull to PreferredNetworkTarget.NR_ONLY_5G
             !hasNr && hasLte && !hasWcdma && !hasGsm ->
-                "مقفل: 4G فقط (LTE Only)" to PreferredNetworkTarget.LTE_ONLY_4G
+                strings.mode4gFull to PreferredNetworkTarget.LTE_ONLY_4G
             !hasNr && !hasLte && hasWcdma && !hasGsm ->
-                "مقفل: 3G فقط (WCDMA)" to PreferredNetworkTarget.WCDMA_3G
+                strings.mode3gFull to PreferredNetworkTarget.WCDMA_3G
             !hasNr && !hasLte && !hasWcdma && hasGsm ->
-                "مقفل: 2G فقط (GSM)" to PreferredNetworkTarget.GSM_2G
+                strings.mode2gFull to PreferredNetworkTarget.GSM_2G
             hasNr && hasLte ->
-                "تلقائي: 5G / 4G" to PreferredNetworkTarget.AUTO_5G
+                strings.modeAutoFull to PreferredNetworkTarget.AUTO_5G
             !hasNr && hasLte ->
-                "تلقائي: 4G / 3G" to null
+                "4G / 3G" to null
             else ->
-                "مخصص (0x${mask.toString(16).uppercase()})" to null
+                "0x${mask.toString(16).uppercase()}" to null
         }
     }
 
-    private fun interpretGlobalMode(mode: Int): Pair<String, PreferredNetworkTarget?> {
+    private fun interpretGlobalMode(mode: Int, lang: String): Pair<String, PreferredNetworkTarget?> {
+        val strings = AppStrings.forLanguage(lang)
         return when (mode) {
-            23 -> "مقفل: 5G فقط (NR Only)" to PreferredNetworkTarget.NR_ONLY_5G
-            11 -> "مقفل: 4G فقط (LTE Only)" to PreferredNetworkTarget.LTE_ONLY_4G
-            2 -> "مقفل: 3G فقط (WCDMA)" to PreferredNetworkTarget.WCDMA_3G
-            1 -> "مقفل: 2G فقط (GSM)" to PreferredNetworkTarget.GSM_2G
-            26, 27, 33 -> "تلقائي: 5G / 4G" to PreferredNetworkTarget.AUTO_5G
-            else -> "وضع النظام #$mode" to null
+            23 -> strings.mode5gFull to PreferredNetworkTarget.NR_ONLY_5G
+            11 -> strings.mode4gFull to PreferredNetworkTarget.LTE_ONLY_4G
+            2 -> strings.mode3gFull to PreferredNetworkTarget.WCDMA_3G
+            1 -> strings.mode2gFull to PreferredNetworkTarget.GSM_2G
+            26, 27, 33 -> strings.modeAutoFull to PreferredNetworkTarget.AUTO_5G
+            else -> "Mode #$mode" to null
         }
     }
 }

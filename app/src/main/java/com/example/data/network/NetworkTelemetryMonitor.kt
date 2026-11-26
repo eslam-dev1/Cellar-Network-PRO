@@ -28,6 +28,7 @@ import android.telephony.TelephonyCallback
 import android.telephony.TelephonyDisplayInfo
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import com.example.ui.i18n.AppStrings
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +80,8 @@ class NetworkTelemetryMonitor(
     private var cachedFieldTestCells: List<FieldTestCellDetail> = emptyList()
     private var networkCallbackRegistered = false
     private var telephonyCallbackRegistered = false
+    @Volatile
+    private var languageCode: String = AppStrings.resolveLanguage("system")
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
@@ -131,6 +134,14 @@ class NetworkTelemetryMonitor(
         if (pollingOverrideIntervalSec != clamped) {
             pollingOverrideIntervalSec = clamped
             restartPolling()
+        }
+    }
+
+    fun setLanguage(lang: String) {
+        val resolved = AppStrings.resolveLanguage(lang)
+        if (languageCode != resolved) {
+            languageCode = resolved
+            refreshNow()
         }
     }
 
@@ -266,6 +277,8 @@ class NetworkTelemetryMonitor(
 
     @SuppressLint("MissingPermission")
     private fun collectSnapshot(appendHistory: Boolean) {
+        val lang = AppStrings.resolveLanguage(languageCode)
+        val strings = AppStrings.forLanguage(lang)
         val hasPhonePerm = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.READ_PHONE_STATE
@@ -359,8 +372,14 @@ class NetworkTelemetryMonitor(
             .coerceAtLeast(0L)
 
         // 3. Telephony & Cellular Radio Metrics
-        val carrierName = telephonyManager.networkOperatorName?.takeIf { it.isNotBlank() } ?: "غير معروف"
-        val simOperatorName = telephonyManager.simOperatorName?.takeIf { it.isNotBlank() } ?: "غير معروف"
+        val unknownText = when (lang) {
+            "en" -> "Unknown"
+            "zh" -> "未知"
+            "ru" -> "Неизвестно"
+            else -> "غير معروف"
+        }
+        val carrierName = telephonyManager.networkOperatorName?.takeIf { it.isNotBlank() } ?: unknownText
+        val simOperatorName = telephonyManager.simOperatorName?.takeIf { it.isNotBlank() } ?: unknownText
         val mccMnc = telephonyManager.networkOperator?.takeIf { it.isNotBlank() } ?: "--"
         val countryIso = telephonyManager.networkCountryIso?.uppercase()?.takeIf { it.isNotBlank() } ?: "--"
         val isRoaming = telephonyManager.isNetworkRoaming
@@ -386,7 +405,7 @@ class NetworkTelemetryMonitor(
             }
         } else TelephonyManager.NETWORK_TYPE_UNKNOWN
 
-        val cellularTechLabel = resolveCellularTechLabel(networkTypeInt, latestDisplayInfo)
+        val cellularTechLabel = resolveCellularTechLabel(networkTypeInt, latestDisplayInfo, strings.unspecified)
 
         // Extract SignalStrength (API 28+ getSignalStrength())
         val sig = latestSignalStrength ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -521,7 +540,9 @@ class NetworkTelemetryMonitor(
             sysServiceState = sysServiceState,
             bandwidthsMhz = bandwidthsMhz,
             displayInfo = latestDisplayInfo,
-            cells = fieldTestCells
+            cells = fieldTestCells,
+            lang = lang,
+            strings = strings
         )
 
         // Fallback signal dBm from registered cell tower if SignalStrength was null
@@ -655,7 +676,8 @@ class NetworkTelemetryMonitor(
 
     private fun resolveCellularTechLabel(
         networkType: Int,
-        displayInfo: TelephonyDisplayInfo?
+        displayInfo: TelephonyDisplayInfo?,
+        unspecifiedLabel: String = "--"
     ): String {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && displayInfo != null) {
             when (displayInfo.overrideNetworkType) {
@@ -675,7 +697,7 @@ class NetworkTelemetryMonitor(
             TelephonyManager.NETWORK_TYPE_UMTS -> "3G UMTS"
             TelephonyManager.NETWORK_TYPE_EDGE -> "2G EDGE"
             TelephonyManager.NETWORK_TYPE_GPRS -> "2G GPRS"
-            else -> "غير محدد"
+            else -> unspecifiedLabel
         }
     }
 
@@ -741,14 +763,65 @@ class NetworkTelemetryMonitor(
         sysServiceState: ServiceState?,
         bandwidthsMhz: List<Int>,
         displayInfo: TelephonyDisplayInfo?,
-        cells: List<FieldTestCellDetail>
+        cells: List<FieldTestCellDetail>,
+        lang: String,
+        strings: AppStrings
     ): FieldTestTelemetry {
         val serviceStateLabel = when (sysServiceState?.state) {
-            ServiceState.STATE_IN_SERVICE -> "قيد الخدمة"
-            ServiceState.STATE_OUT_OF_SERVICE -> "خارج التغطية"
-            ServiceState.STATE_EMERGENCY_ONLY -> "طوارئ فقط"
-            ServiceState.STATE_POWER_OFF -> "الراديو مغلق (وضع الطيران)"
-            else -> if (hasPhonePerm) "غير محدد" else "يتطلب إذن الهاتف"
+            ServiceState.STATE_IN_SERVICE -> when (lang) {
+                "en" -> "In Service"
+                "zh" -> "服务正常"
+                "ru" -> "В сети"
+                "hi" -> "सेवा में"
+                "es" -> "En servicio"
+                "tr" -> "Hizmette"
+                "fr" -> "En service"
+                else -> "قيد الخدمة"
+            }
+            ServiceState.STATE_OUT_OF_SERVICE -> when (lang) {
+                "en" -> "Out of Service"
+                "zh" -> "无服务"
+                "ru" -> "Вне зоны"
+                "hi" -> "सेवा से बाहर"
+                "es" -> "Sin servicio"
+                "tr" -> "Hizmet Dışı"
+                "fr" -> "Hors service"
+                else -> "خارج التغطية"
+            }
+            ServiceState.STATE_EMERGENCY_ONLY -> when (lang) {
+                "en" -> "Emergency Only"
+                "zh" -> "仅限紧急呼叫"
+                "ru" -> "Только экстр. вызовы"
+                "hi" -> "केवल आपातकालीन"
+                "es" -> "Solo emergencias"
+                "tr" -> "Yalnızca Acil Durum"
+                "fr" -> "Urgences uniquement"
+                else -> "طوارئ فقط"
+            }
+            ServiceState.STATE_POWER_OFF -> when (lang) {
+                "en" -> "Radio Off (Airplane Mode)"
+                "zh" -> "射频关闭 (飞行模式)"
+                "ru" -> "Радио выкл. (Авиарежим)"
+                "hi" -> "रेडियो बंद (विमान मोड)"
+                "es" -> "Radio apagada (Modo avión)"
+                "tr" -> "Radyo Kapalı (Uçak Modu)"
+                "fr" -> "Radio coupée (Mode avion)"
+                else -> "الراديو مغلق (وضع الطيران)"
+            }
+            else -> if (hasPhonePerm) {
+                strings.unspecified
+            } else {
+                when (lang) {
+                    "en" -> "Requires Phone Permission"
+                    "zh" -> "需要电话权限"
+                    "ru" -> "Требуется разрешение"
+                    "hi" -> "फ़ोन अनुमति आवश्यक"
+                    "es" -> "Requiere permiso de teléfono"
+                    "tr" -> "Telefon İzni Gerekli"
+                    "fr" -> "Autorisation téléphone requise"
+                    else -> "يتطلب إذن الهاتف"
+                }
+            }
         }
 
         val duplexModeLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && sysServiceState != null) {
@@ -769,9 +842,9 @@ class NetworkTelemetryMonitor(
                 TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_ADVANCED -> "5G+ / mmWave"
                 TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_LTE_CA -> "4G+ LTE-CA"
                 TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_LTE_ADVANCED_PRO -> "4.5G LTE-A Pro"
-                else -> "قياسي"
+                else -> strings.standard
             }
-        } else "قياسي"
+        } else strings.standard
 
         val hasOverrideCa = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && displayInfo != null &&
             displayInfo.overrideNetworkType in setOf(
@@ -794,33 +867,186 @@ class NetworkTelemetryMonitor(
         } else TelephonyManager.NETWORK_TYPE_UNKNOWN
 
         val dataStateLabel = when (telephonyManager.dataState) {
-            TelephonyManager.DATA_CONNECTED -> "متصل"
-            TelephonyManager.DATA_CONNECTING -> "جارٍ الاتصال"
-            TelephonyManager.DATA_DISCONNECTED -> "غير متصل"
-            TelephonyManager.DATA_SUSPENDED -> "معلّق"
+            TelephonyManager.DATA_CONNECTED -> strings.connected
+            TelephonyManager.DATA_CONNECTING -> when (lang) {
+                "en" -> "Connecting"
+                "zh" -> "正在连接"
+                "ru" -> "Подключение"
+                "hi" -> "कनेक्ट हो रहा है"
+                "es" -> "Conectando"
+                "tr" -> "Bağlanıyor"
+                "fr" -> "Connexion"
+                else -> "جارٍ الاتصال"
+            }
+            TelephonyManager.DATA_DISCONNECTED -> strings.disconnected
+            TelephonyManager.DATA_SUSPENDED -> when (lang) {
+                "en" -> "Suspended"
+                "zh" -> "已挂起"
+                "ru" -> "Приостановлено"
+                "hi" -> "निलंबित"
+                "es" -> "Suspendido"
+                "tr" -> "Askıya Alındı"
+                "fr" -> "Suspendu"
+                else -> "معلّق"
+            }
             else -> "--"
         }
 
         val dataActivityLabel = when (telephonyManager.dataActivity) {
-            TelephonyManager.DATA_ACTIVITY_IN -> "استقبال (DL)"
-            TelephonyManager.DATA_ACTIVITY_OUT -> "إرسال (UL)"
-            TelephonyManager.DATA_ACTIVITY_INOUT -> "إرسال واستقبال (DL/UL)"
-            TelephonyManager.DATA_ACTIVITY_DORMANT -> "خامل (Dormant)"
-            TelephonyManager.DATA_ACTIVITY_NONE -> "لا يوجد نشاط"
+            TelephonyManager.DATA_ACTIVITY_IN -> when (lang) {
+                "en" -> "Receiving (DL)"
+                "zh" -> "正在接收 (DL)"
+                "ru" -> "Приём (DL)"
+                "hi" -> "प्राप्त कर रहा है (DL)"
+                "es" -> "Recibiendo (DL)"
+                "tr" -> "Alınıyor (DL)"
+                "fr" -> "Réception (DL)"
+                else -> "استقبال (DL)"
+            }
+            TelephonyManager.DATA_ACTIVITY_OUT -> when (lang) {
+                "en" -> "Sending (UL)"
+                "zh" -> "正在发送 (UL)"
+                "ru" -> "Передача (UL)"
+                "hi" -> "भेज रहा है (UL)"
+                "es" -> "Enviando (UL)"
+                "tr" -> "Gönderiliyor (UL)"
+                "fr" -> "Émission (UL)"
+                else -> "إرسال (UL)"
+            }
+            TelephonyManager.DATA_ACTIVITY_INOUT -> when (lang) {
+                "en" -> "Active (DL/UL)"
+                "zh" -> "收发中 (DL/UL)"
+                "ru" -> "Обмен (DL/UL)"
+                "hi" -> "सक्रिय (DL/UL)"
+                "es" -> "Activo (DL/UL)"
+                "tr" -> "Aktif (DL/UL)"
+                "fr" -> "Actif (DL/UL)"
+                else -> "إرسال واستقبال (DL/UL)"
+            }
+            TelephonyManager.DATA_ACTIVITY_DORMANT -> when (lang) {
+                "en" -> "Dormant"
+                "zh" -> "休眠 (Dormant)"
+                "ru" -> "Режим ожидания"
+                "hi" -> "निष्क्रिय (Dormant)"
+                "es" -> "Latente"
+                "tr" -> "Uyku Modu"
+                "fr" -> "En veille"
+                else -> "خامل (Dormant)"
+            }
+            TelephonyManager.DATA_ACTIVITY_NONE -> when (lang) {
+                "en" -> "Idle"
+                "zh" -> "无活动"
+                "ru" -> "Нет активности"
+                "hi" -> "कोई गतिविधि नहीं"
+                "es" -> "Inactivo"
+                "tr" -> "Boşta"
+                "fr" -> "Inactif"
+                else -> "لا يوجد نشاط"
+            }
             else -> "--"
         }
 
         val simStateLabel = when (telephonyManager.simState) {
-            TelephonyManager.SIM_STATE_READY -> "جاهزة ونشطة"
-            TelephonyManager.SIM_STATE_ABSENT -> "غير موجودة"
-            TelephonyManager.SIM_STATE_PIN_REQUIRED -> "تتطلب PIN"
-            TelephonyManager.SIM_STATE_PUK_REQUIRED -> "تتطلب PUK"
-            TelephonyManager.SIM_STATE_NETWORK_LOCKED -> "مقفلة على شبكة"
-            TelephonyManager.SIM_STATE_NOT_READY -> "غير جاهزة"
-            TelephonyManager.SIM_STATE_PERM_DISABLED -> "معطلة دائماً"
-            TelephonyManager.SIM_STATE_CARD_IO_ERROR -> "خطأ قراءة الشريحة"
-            TelephonyManager.SIM_STATE_CARD_RESTRICTED -> "مقيدة من المشغل"
-            else -> "غير معروف"
+            TelephonyManager.SIM_STATE_READY -> when (lang) {
+                "en" -> "Ready & Active"
+                "zh" -> "就绪并激活"
+                "ru" -> "Готова и активна"
+                "hi" -> "तैयार और सक्रिय"
+                "es" -> "Lista y activa"
+                "tr" -> "Hazır ve Etkin"
+                "fr" -> "Prête et active"
+                else -> "جاهزة ونشطة"
+            }
+            TelephonyManager.SIM_STATE_ABSENT -> when (lang) {
+                "en" -> "Absent"
+                "zh" -> "未插入"
+                "ru" -> "Отсутствует"
+                "hi" -> "अनुपस्थित"
+                "es" -> "Ausente"
+                "tr" -> "Yok"
+                "fr" -> "Absente"
+                else -> "غير موجودة"
+            }
+            TelephonyManager.SIM_STATE_PIN_REQUIRED -> when (lang) {
+                "en" -> "PIN Required"
+                "zh" -> "需要 PIN 码"
+                "ru" -> "Требуется PIN"
+                "hi" -> "PIN आवश्यक"
+                "es" -> "PIN requerido"
+                "tr" -> "PIN Gerekli"
+                "fr" -> "PIN requis"
+                else -> "تتطلب PIN"
+            }
+            TelephonyManager.SIM_STATE_PUK_REQUIRED -> when (lang) {
+                "en" -> "PUK Required"
+                "zh" -> "需要 PUK 码"
+                "ru" -> "Требуется PUK"
+                "hi" -> "PUK आवश्यक"
+                "es" -> "PUK requerido"
+                "tr" -> "PUK Gerekli"
+                "fr" -> "PUK requis"
+                else -> "تتطلب PUK"
+            }
+            TelephonyManager.SIM_STATE_NETWORK_LOCKED -> when (lang) {
+                "en" -> "Network Locked"
+                "zh" -> "网络锁定"
+                "ru" -> "Блокировка сети"
+                "hi" -> "नेटवर्क लॉक"
+                "es" -> "Bloqueada por red"
+                "tr" -> "Ağ Kilitli"
+                "fr" -> "Verrouillée réseau"
+                else -> "مقفلة على شبكة"
+            }
+            TelephonyManager.SIM_STATE_NOT_READY -> when (lang) {
+                "en" -> "Not Ready"
+                "zh" -> "未就绪"
+                "ru" -> "Не готова"
+                "hi" -> "तैयार नहीं"
+                "es" -> "No lista"
+                "tr" -> "Hazır Değil"
+                "fr" -> "Non prête"
+                else -> "غير جاهزة"
+            }
+            TelephonyManager.SIM_STATE_PERM_DISABLED -> when (lang) {
+                "en" -> "Permanently Disabled"
+                "zh" -> "永久禁用"
+                "ru" -> "Отключена навсегда"
+                "hi" -> "स्थायी रूप से अक्षम"
+                "es" -> "Deshabilitada permanentemente"
+                "tr" -> "Kalıcı Olarak Devre Dışı"
+                "fr" -> "Désactivée définitivement"
+                else -> "معطلة دائماً"
+            }
+            TelephonyManager.SIM_STATE_CARD_IO_ERROR -> when (lang) {
+                "en" -> "SIM I/O Error"
+                "zh" -> "SIM 读取错误"
+                "ru" -> "Ошибка чтения SIM"
+                "hi" -> "SIM I/O त्रुटि"
+                "es" -> "Error de E/S de SIM"
+                "tr" -> "SIM G/Ç Hatası"
+                "fr" -> "Erreur E/S SIM"
+                else -> "خطأ قراءة الشريحة"
+            }
+            TelephonyManager.SIM_STATE_CARD_RESTRICTED -> when (lang) {
+                "en" -> "Carrier Restricted"
+                "zh" -> "运营商限制"
+                "ru" -> "Ограничена оператором"
+                "hi" -> "कैरियर प्रतिबंधित"
+                "es" -> "Restringida por operador"
+                "tr" -> "Operatör Kısıtlı"
+                "fr" -> "Restreinte par l'opérateur"
+                else -> "مقيدة من المشغل"
+            }
+            else -> when (lang) {
+                "en" -> "Unknown"
+                "zh" -> "未知"
+                "ru" -> "Неизвестно"
+                "hi" -> "अज्ञात"
+                "es" -> "Desconocido"
+                "tr" -> "Bilinmiyor"
+                "fr" -> "Inconnu"
+                else -> "غير معروف"
+            }
         }
 
         val simCarrierId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -865,8 +1091,8 @@ class NetworkTelemetryMonitor(
             totalAggregateBandwidthMhz = totalBwMhz,
             servingChannelNumber = servingChannel,
             overrideDisplayMode = overrideDisplayMode,
-            voiceNetworkTypeLabel = resolveCellularTechLabel(voiceTypeInt, null),
-            dataNetworkTypeLabel = resolveCellularTechLabel(networkTypeInt, displayInfo),
+            voiceNetworkTypeLabel = resolveCellularTechLabel(voiceTypeInt, null, strings.unspecified),
+            dataNetworkTypeLabel = resolveCellularTechLabel(networkTypeInt, displayInfo, strings.unspecified),
             dataStateLabel = dataStateLabel,
             dataActivityLabel = dataActivityLabel,
             simStateLabel = simStateLabel,

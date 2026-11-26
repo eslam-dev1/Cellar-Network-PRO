@@ -20,10 +20,7 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.SettingsInputAntenna
 import androidx.compose.material.icons.rounded.SimCard
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,11 +36,16 @@ import androidx.compose.ui.unit.dp
 import com.example.ui.NetworkUiState
 import com.example.ui.components.CellularSignalMonitorPanel
 import com.example.ui.components.LiveTelemetryChart
+import com.example.ui.components.NocHairlineDivider
+import com.example.ui.components.NocHudCard
+import com.example.ui.components.NocSectionHeader
+import com.example.ui.components.NocStatusPill
 import com.example.ui.components.SignalCoverageMapSection
 import com.example.ui.components.TelemetryKeyValueRow
 import com.example.ui.components.formatThroughput
-import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.i18n.appStrings
 import com.example.ui.theme.LocalTelemetryColors
+import com.example.ui.theme.tabularMono
 import java.util.Locale
 
 @Composable
@@ -59,6 +61,7 @@ fun LiveTelemetryScreen(
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val s = appStrings()
     val snapshot = state.telemetry
     val telemetryColors = LocalTelemetryColors.current
     val useMbps = state.preferences.useMbps
@@ -66,7 +69,7 @@ fun LiveTelemetryScreen(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 1. Real-Time Cellular Signal Strength (dBm) Monitor
         item {
@@ -76,15 +79,13 @@ fun LiveTelemetryScreen(
         // 1.5 Quick launch banner for Field Test Mode (Cell ID, Bandwidth, CA, Carrier)
         item {
             val serving = snapshot.fieldTest.servingCell
-            Card(
+            NocHudCard(
                 shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                containerColor = telemetryColors.hudPanel,
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.40f)
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -100,14 +101,13 @@ fun LiveTelemetryScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "وضع الاختبار الميداني (Field Test)",
+                                text = s.fieldTestBannerTitle,
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "CI ${serving?.cellId ?: "--"} • PCI ${serving?.pciOrPsc ?: "--"} • ${serving?.bandwidthLabel ?: "--"}",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.tabularMono(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -115,12 +115,13 @@ fun LiveTelemetryScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     FilledTonalButton(
                         onClick = onOpenFieldTestMode,
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("telemetry_open_field_test_button"),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                     ) {
-                        Text("فتح")
+                        Text(s.open)
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
@@ -142,75 +143,73 @@ fun LiveTelemetryScreen(
                 onToggleRouteTracking = { enabled ->
                     onToggleRouteTracking(enabled)
                     onShowMessage(
-                        if (enabled) "تم تفعيل التسجيل التلقائي لنقاط المسار"
-                        else "تم إيقاف التسجيل التلقائي لنقاط المسار"
+                        if (enabled) s.telemetryRouteStartedMsg
+                        else s.telemetryRouteStoppedMsg
                     )
                 },
                 onCaptureRoutePointNow = { lat, lon ->
                     onCaptureRoutePointNow(lat, lon)
-                    onShowMessage("تمت إضافة قراءة الإشارة الحالية إلى المسار")
+                    onShowMessage(s.telemetryRoutePointAddedMsg)
                 },
                 onClearRouteSamples = {
                     onClearRouteSamples()
-                    onShowMessage("تم مسح نقاط المسار المسجلة")
+                    onShowMessage(s.telemetryRouteClearedMsg)
                 },
                 onSaveSpot = { zone, lat, lon, note ->
                     onSaveSignalSpot(zone, lat, lon, note)
-                    onShowMessage("تم حفظ نقطة التغطية على الخريطة")
+                    onShowMessage(s.telemetrySpotSavedMsg)
                 },
                 onDeleteSpot = { id ->
                     onDeleteSignalSpot(id)
-                    onShowMessage("تم حذف النقطة من الخريطة")
+                    onShowMessage(s.telemetrySpotDeletedMsg)
                 },
                 onSeedVicinitySurvey = onSeedVicinitySurvey,
                 onShowMessage = onShowMessage
             )
         }
 
-        // 2. Live Download Throughput Waveform
+        // 3. Live Download Throughput Waveform
         item {
             TelemetrySectionCard(
-                title = "معدل التدفق الحي للشبكة",
+                title = s.throughputLiveTitle,
                 icon = Icons.Rounded.Speed
             ) {
                 LiveTelemetryChart(
                     values = snapshot.downloadHistoryKbps,
                     lineColor = telemetryColors.good,
-                    emptyText = "جارٍ قياس حركة البيانات الفورية...",
+                    emptyText = s.throughputMeasuring,
                     valueFormatter = { kbps ->
                         val bytesPerSec = ((kbps * 1000f) / 8f).toLong()
                         formatThroughput(bytesPerSec, useMbps)
                     }
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Spacer(modifier = Modifier.height(6.dp))
+                NocHairlineDivider(verticalPadding = 8.dp)
                 TelemetryKeyValueRow(
-                    label = "سعة الرابط المقدرة (تنزيل)",
+                    label = s.linkCapDown,
                     value = String.format(Locale.US, "%.1f Mbps", snapshot.linkDownKbps / 1000.0),
                     valueColor = telemetryColors.download
                 )
                 TelemetryKeyValueRow(
-                    label = "سعة الرابط المقدرة (رفع)",
+                    label = s.linkCapUp,
                     value = String.format(Locale.US, "%.1f Mbps", snapshot.linkUpKbps / 1000.0),
                     valueColor = telemetryColors.upload
                 )
             }
         }
 
-        // 3. Cellular Radio & SIM Details
+        // 4. Cellular Radio & SIM Details
         item {
             TelemetrySectionCard(
-                title = "تفاصيل الراديو والمشغل",
+                title = s.radioSimDetailsTitle,
                 icon = Icons.Rounded.SimCard
             ) {
-                TelemetryKeyValueRow("مشغل الشبكة", snapshot.carrierName, isMonoValue = false)
-                TelemetryKeyValueRow("مشغل الشريحة (SIM)", snapshot.simOperatorName, isMonoValue = false)
-                TelemetryKeyValueRow("رمز الشبكة (MCC/MNC)", snapshot.mccMnc)
-                TelemetryKeyValueRow("الدولة (ISO)", snapshot.countryIso)
-                TelemetryKeyValueRow("تقنية الاتصال", snapshot.cellularTechLabel, valueColor = telemetryColors.excellent)
+                TelemetryKeyValueRow(s.carrierLabel, snapshot.carrierName, isMonoValue = false)
+                TelemetryKeyValueRow(s.simOperatorLabel, snapshot.simOperatorName, isMonoValue = false)
+                TelemetryKeyValueRow(s.mccMncLabel, snapshot.mccMnc)
+                TelemetryKeyValueRow(s.countryIsoLabel, snapshot.countryIso)
+                TelemetryKeyValueRow(s.techLabel, snapshot.cellularTechLabel, valueColor = telemetryColors.excellent)
                 TelemetryKeyValueRow(
-                    "قوة الإشارة (dBm / ASU)",
+                    s.dbmAsuLabel,
                     "${snapshot.signalDbm ?: "--"} dBm  /  ${snapshot.signalAsu ?: "--"} asu"
                 )
                 if (snapshot.rsrpDbm != null || snapshot.rsrqDb != null || snapshot.snrDb != null) {
@@ -220,23 +219,21 @@ fun LiveTelemetryScreen(
                     )
                 }
                 TelemetryKeyValueRow(
-                    "التجوال (Roaming)",
-                    if (snapshot.isRoaming) "نشط" else "غير نشط",
+                    s.roamingLabel,
+                    if (snapshot.isRoaming) s.active else s.inactive,
                     valueColor = if (snapshot.isRoaming) telemetryColors.fair else MaterialTheme.colorScheme.onSurface,
                     isMonoValue = false
                 )
                 TelemetryKeyValueRow(
-                    "موفر البيانات (Data Saver)",
-                    snapshot.dataSaverState.arabicLabel,
+                    s.dataSaverLabel,
+                    snapshot.dataSaverState.localizedLabel(s),
                     isMonoValue = false
                 )
 
                 if (snapshot.subscriptions.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Spacer(modifier = Modifier.height(8.dp))
+                    NocHairlineDivider(verticalPadding = 8.dp)
                     Text(
-                        text = "الشرائح النشطة (${snapshot.subscriptions.size})",
+                        text = "${s.activeSimsLabel} (${snapshot.subscriptions.size})",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -244,7 +241,8 @@ fun LiveTelemetryScreen(
                     snapshot.subscriptions.forEach { sim ->
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = telemetryColors.hudPanel,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp)
@@ -256,10 +254,10 @@ fun LiveTelemetryScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "SIM ${sim.slotIndex}: ${sim.displayName}",
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
@@ -269,17 +267,12 @@ fun LiveTelemetryScreen(
                                     )
                                 }
                                 if (sim.isDefaultData) {
-                                    Surface(
-                                        color = telemetryColors.excellent.copy(alpha = 0.16f),
-                                        shape = RoundedCornerShape(50)
-                                    ) {
-                                        Text(
-                                            text = "بيانات افتراضية",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = telemetryColors.excellent,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
+                                    NocStatusPill(
+                                        text = s.telemetryDefaultDataBadge,
+                                        color = telemetryColors.excellent,
+                                        showDot = false,
+                                        isMono = false
+                                    )
                                 }
                             }
                         }
@@ -288,109 +281,125 @@ fun LiveTelemetryScreen(
             }
         }
 
-        // 4. Cell Towers Info
+        // 5. Cell Towers Info
         item {
             TelemetrySectionCard(
-                title = "أبراج التغطية القريبة",
+                title = s.cellTowersTitle,
                 icon = Icons.Rounded.CellTower
             ) {
                 if (snapshot.cellTowers.isEmpty()) {
                     Text(
                         text = if (snapshot.hasCoarseLocationPermission) {
-                            "لم يتم الإبلاغ عن معلومات الأبراج من شريحة المودم حالياً."
+                            s.telemetryTowersEmptyPerm
                         } else {
-                            "يتطلب عرض معرفات الأبراج (PCI / TAC / ARFCN) منح إذن الموقع التقريبي من لوحة التحكم أو الإعدادات."
+                            s.telemetryTowersEmptyNoPerm
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    snapshot.cellTowers.forEachIndexed { idx, tower ->
-                        if (idx > 0) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                modifier = Modifier.padding(vertical = 6.dp)
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "${tower.technology} ${if (tower.isRegistered) "• متصل" else "• مجاور"}",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (tower.isRegistered) telemetryColors.excellent else MaterialTheme.colorScheme.onSurface
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        snapshot.cellTowers.forEach { tower ->
+                            val towerColor = if (tower.isRegistered) telemetryColors.excellent else MaterialTheme.colorScheme.outlineVariant
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = telemetryColors.hudPanel,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (tower.isRegistered) telemetryColors.excellent.copy(alpha = 0.45f) else towerColor
                                 )
-                                Text(
-                                    text = "${tower.cellIdentity}  |  ${tower.trackingArea}",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = tower.bandOrChannel,
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = tower.technology,
+                                                style = MaterialTheme.typography.titleSmall.tabularMono().copy(fontWeight = FontWeight.Bold),
+                                                color = if (tower.isRegistered) telemetryColors.excellent else MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            NocStatusPill(
+                                                text = if (tower.isRegistered) s.telemetryCellConnected else s.telemetryCellNeighbor,
+                                                color = if (tower.isRegistered) telemetryColors.excellent else telemetryColors.good,
+                                                showDot = tower.isRegistered,
+                                                isMono = false
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "${tower.cellIdentity}  |  ${tower.trackingArea}",
+                                            style = MaterialTheme.typography.labelSmall.tabularMono(),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = tower.bandOrChannel,
+                                            style = MaterialTheme.typography.labelSmall.tabularMono(),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = tower.strengthDbm?.let { "$it dBm" } ?: "--",
+                                        style = MaterialTheme.typography.titleSmall.tabularMono().copy(fontWeight = FontWeight.Bold),
+                                        color = if (tower.isRegistered) telemetryColors.excellent else telemetryColors.good
+                                    )
+                                }
                             }
-                            Text(
-                                text = tower.strengthDbm?.let { "$it dBm" } ?: "--",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = telemetryColors.good
-                            )
                         }
                     }
                 }
             }
         }
 
-        // 5. IP, DNS & Routing Properties
+        // 6. IP, DNS & Routing Properties
         item {
             TelemetrySectionCard(
-                title = "عناوين الشبكة والـ DNS",
+                title = s.ipDnsTitle,
                 icon = Icons.Rounded.Dns
             ) {
-                TelemetryKeyValueRow("واجهة الشبكة", snapshot.interfaceName)
+                TelemetryKeyValueRow(s.telemetryNetInterfaceLabel, snapshot.interfaceName)
                 TelemetryKeyValueRow(
-                    "حالة التحقق (Internet)",
-                    if (snapshot.isValidated) "مؤكد" else "غير مؤكد",
+                    s.telemetryInternetValidationLabel,
+                    if (snapshot.isValidated) s.confirmed else s.unconfirmed,
                     valueColor = if (snapshot.isValidated) telemetryColors.excellent else telemetryColors.fair,
                     isMonoValue = false
                 )
                 TelemetryKeyValueRow(
-                    "شبكة محدودة (Metered)",
-                    if (snapshot.isMetered) "نعم" else "لا",
+                    s.telemetryMeteredLabel,
+                    if (snapshot.isMetered) s.roamingYes else s.roamingNo,
                     isMonoValue = false
                 )
                 TelemetryKeyValueRow(
-                    "VPN نشط",
-                    if (snapshot.isVpnActive) "مفعّل" else "غير مفعّل",
+                    s.telemetryVpnActiveLabel,
+                    if (snapshot.isVpnActive) s.enabled else s.disabled,
                     valueColor = if (snapshot.isVpnActive) telemetryColors.good else MaterialTheme.colorScheme.onSurface,
                     isMonoValue = false
                 )
                 TelemetryKeyValueRow(
-                    "عنوان IPv4",
+                    s.telemetryIpv4Label,
                     snapshot.ipv4Addresses.firstOrNull() ?: "--"
                 )
                 TelemetryKeyValueRow(
-                    "عنوان IPv6",
+                    s.telemetryIpv6Label,
                     snapshot.ipv6Addresses.firstOrNull() ?: "--"
                 )
                 TelemetryKeyValueRow(
-                    "خوادم DNS",
+                    s.telemetryDnsServersLabel,
                     snapshot.dnsServers.joinToString(", ").ifBlank { "--" }
                 )
                 TelemetryKeyValueRow(
-                    "DNS الخاص (Private DNS)",
-                    if (snapshot.isPrivateDnsActive) (snapshot.privateDnsHost ?: "تلقائي") else "معطّل",
+                    s.telemetryPrivateDnsLabel,
+                    if (snapshot.isPrivateDnsActive) (snapshot.privateDnsHost ?: s.autoLabel) else s.disabled,
                     isMonoValue = snapshot.isPrivateDnsActive && snapshot.privateDnsHost != null
                 )
                 snapshot.mtu?.let { mtu ->
-                    TelemetryKeyValueRow("حجم MTU", "$mtu bytes")
+                    TelemetryKeyValueRow(s.telemetryMtuLabel, "$mtu bytes")
                 }
             }
         }
@@ -403,31 +412,16 @@ private fun TelemetrySectionCard(
     icon: ImageVector,
     content: @Composable () -> Unit
 ) {
-    Card(
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    NocHudCard(
+        shape = MaterialTheme.shapes.large,
+        borderColor = MaterialTheme.colorScheme.outlineVariant
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            content()
-        }
+        NocSectionHeader(
+            title = title,
+            icon = icon,
+            iconTint = MaterialTheme.colorScheme.primary
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        content()
     }
 }

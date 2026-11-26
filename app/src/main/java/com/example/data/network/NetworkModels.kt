@@ -1,11 +1,21 @@
 package com.example.data.network
 
+import com.example.ui.i18n.AppStrings
+
 enum class TransportType(val arabicLabel: String) {
     CELLULAR("بيانات الجوال"),
     WIFI("واي فاي"),
     VPN("شبكة خاصة (VPN)"),
     ETHERNET("إيثرنت"),
-    NONE("غير متصل")
+    NONE("غير متصل");
+
+    fun localizedLabel(strings: AppStrings): String = when (this) {
+        CELLULAR -> strings.transportCellular
+        WIFI -> strings.transportWifi
+        VPN -> strings.transportVpn
+        ETHERNET -> strings.transportEthernet
+        NONE -> strings.transportNone
+    }
 }
 
 enum class SignalQuality(val arabicLabel: String) {
@@ -13,14 +23,29 @@ enum class SignalQuality(val arabicLabel: String) {
     GOOD("جيدة"),
     FAIR("متوسطة"),
     POOR("ضعيفة"),
-    NONE("لا توجد إشارة")
+    NONE("لا توجد إشارة");
+
+    fun localizedLabel(strings: AppStrings): String = when (this) {
+        EXCELLENT -> strings.qualityExcellent
+        GOOD -> strings.qualityGood
+        FAIR -> strings.qualityFair
+        POOR -> strings.qualityPoor
+        NONE -> strings.qualityNone
+    }
 }
 
 enum class DataSaverState(val arabicLabel: String) {
     ENABLED("مفعّل (تقييد الخلفية)"),
     WHITELISTED("مستثنى"),
     DISABLED("معطّل"),
-    UNAVAILABLE("غير متاح")
+    UNAVAILABLE("غير متاح");
+
+    fun localizedLabel(strings: AppStrings): String = when (this) {
+        ENABLED -> strings.dataSaverEnabled
+        WHITELISTED -> strings.dataSaverWhitelisted
+        DISABLED -> strings.dataSaverDisabled
+        UNAVAILABLE -> strings.dataSaverUnavailable
+    }
 }
 
 data class SimSubscriptionSummary(
@@ -69,7 +94,7 @@ data class FieldTestCellDetail(
 )
 
 data class FieldTestTelemetry(
-    val serviceStateLabel: String = "غير متاح",
+    val serviceStateLabel: String = "--",
     val duplexModeLabel: String = "--",
     val isCarrierAggregation: Boolean = false,
     val caComponentCount: Int = 0,
@@ -99,9 +124,9 @@ data class NetworkTelemetrySnapshot(
     val isRoaming: Boolean = false,
     val isVpnActive: Boolean = false,
     val activeTransport: TransportType = TransportType.NONE,
-    val cellularTechLabel: String = "غير محدد",
-    val carrierName: String = "غير معروف",
-    val simOperatorName: String = "غير معروف",
+    val cellularTechLabel: String = "--",
+    val carrierName: String = "--",
+    val simOperatorName: String = "--",
     val mccMnc: String = "--",
     val countryIso: String = "--",
     val signalDbm: Int? = null,
@@ -169,7 +194,16 @@ enum class SpeedTestPhase(val arabicLabel: String) {
     DOWNLOAD("جارٍ قياس سرعة التنزيل..."),
     UPLOAD("جارٍ قياس سرعة الرفع..."),
     COMPLETED("اكتمل اختبار السرعة"),
-    FAILED("فشل اختبار السرعة")
+    FAILED("فشل اختبار السرعة");
+
+    fun localizedLabel(strings: AppStrings): String = when (this) {
+        IDLE -> strings.speedTestPhaseIdle
+        PING -> strings.speedTestPhasePing
+        DOWNLOAD -> strings.speedTestPhaseDownload
+        UPLOAD -> strings.speedTestPhaseUpload
+        COMPLETED -> strings.speedTestPhaseCompleted
+        FAILED -> strings.speedTestPhaseFailed
+    }
 }
 
 data class SpeedTestProgress(

@@ -73,6 +73,7 @@ import com.example.ui.components.DataLimitConfigDialog
 import com.example.ui.components.DataLimitQuotaCard
 import com.example.ui.components.TopAppsHorizontalBarChart
 import com.example.ui.components.formatDataSize
+import com.example.ui.i18n.appStrings
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalTelemetryColors
 import java.util.Locale
@@ -88,6 +89,7 @@ fun DataUsageScreen(
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val s = appStrings()
     val context = LocalContext.current
     val snapshot = state.dataUsage
     val prefs = state.preferences
@@ -132,7 +134,7 @@ fun DataUsageScreen(
             onSave = { limitGb, warningPct, billingDay, alertsEnabled ->
                 onSaveDataLimitConfig(limitGb, warningPct, billingDay, alertsEnabled)
                 showLimitDialog = false
-                onShowMessage("تم حفظ حد الباقة الشهري (${limitGb.toInt()} GB)")
+                onShowMessage("${s.usageLimitSavedPrefix} (${limitGb.toInt()} GB)")
             }
         )
     }
@@ -170,7 +172,7 @@ fun DataUsageScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "تحديث إحصائيات البيانات",
+                        contentDescription = s.usageRefreshCd,
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -202,14 +204,14 @@ fun DataUsageScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "تفعيل الوصول لإحصائيات استهلاك التطبيقات",
+                                text = s.usageAccessBannerTitle,
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "يتطلب نظام أندرويد منح إذن «الوصول للاستخدام (Usage Access)» لقراءة استهلاك كل تطبيق بدقة عبر NetworkStatsManager ورسم المخططات البيانية.",
+                            text = s.usageAccessBannerDesc,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -224,7 +226,7 @@ fun DataUsageScreen(
                                 .minimumInteractiveComponentSize()
                                 .testTag("grant_usage_access_button")
                         ) {
-                            Text("فتح إعدادات الوصول للاستخدام")
+                            Text(s.usageOpenAccessSettingsBtn)
                         }
                     }
                 }
@@ -254,7 +256,7 @@ fun DataUsageScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "الفترة الزمنية ونوع الشبكة",
+                        text = s.usagePeriodNetworkTitle,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                     )
                     FlowRow(
@@ -265,7 +267,7 @@ fun DataUsageScreen(
                             FilterChip(
                                 selected = snapshot.period == period,
                                 onClick = { onSelectPeriod(period) },
-                                label = { Text(period.arabicLabel) },
+                                label = { Text(period.localizedLabel(s)) },
                                 modifier = Modifier.testTag("usage_period_${period.name}")
                             )
                         }
@@ -279,7 +281,7 @@ fun DataUsageScreen(
                             FilterChip(
                                 selected = snapshot.networkFilter == filter,
                                 onClick = { onSelectNetworkFilter(filter) },
-                                label = { Text(filter.arabicLabel) },
+                                label = { Text(filter.localizedLabel(s)) },
                                 modifier = Modifier.testTag("usage_network_${filter.name}")
                             )
                         }
@@ -293,14 +295,14 @@ fun DataUsageScreen(
                     ) {
                         TransportSummaryBadge(
                             icon = Icons.Rounded.CellTower,
-                            title = "بيانات الجوال",
+                            title = s.usageMobileShort,
                             value = formatDataSize(snapshot.totalMobileBytes),
                             accent = telemetryColors.excellent,
                             modifier = Modifier.weight(1f)
                         )
                         TransportSummaryBadge(
                             icon = Icons.Rounded.Wifi,
-                            title = "الواي فاي",
+                            title = s.dataUsageWifiFilter,
                             value = formatDataSize(snapshot.totalWifiBytes),
                             accent = telemetryColors.download,
                             modifier = Modifier.weight(1f)
@@ -348,19 +350,19 @@ fun DataUsageScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "تفاصيل استهلاك التطبيقات (${displayedApps.size})",
+                        text = "${s.usageAppDetailsTitle} (${displayedApps.size})",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
 
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("ابحث باسم التطبيق أو الحزمة...") },
+                        placeholder = { Text(s.dataUsageSearchHint) },
                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
                                 IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "مسح البحث")
+                                    Icon(Icons.Rounded.Close, contentDescription = s.clear)
                                 }
                             }
                         },
@@ -378,14 +380,14 @@ fun DataUsageScreen(
                             FilterChip(
                                 selected = sortOption == option,
                                 onClick = { sortOption = option },
-                                label = { Text(option.arabicLabel) },
+                                label = { Text(option.localizedLabel(s)) },
                                 modifier = Modifier.testTag("usage_sort_${option.name}")
                             )
                         }
                         FilterChip(
                             selected = includeSystemApps,
                             onClick = { includeSystemApps = !includeSystemApps },
-                            label = { Text(if (includeSystemApps) "شامل النظام" else "تطبيقات المستخدم") },
+                            label = { Text(if (includeSystemApps) s.usageIncludeSystemChip else s.usageUserAppsChip) },
                             modifier = Modifier.testTag("usage_toggle_system_apps")
                         )
                     }
@@ -408,9 +410,9 @@ fun DataUsageScreen(
                     ) {
                         Text(
                             text = if (!snapshot.hasUsageAccess) {
-                                "امنح إذن «الوصول للاستخدام» أعلاه لعرض قائمة كل تطبيق واستهلاكه بالتفصيل."
+                                s.usageNoAccessListMsg
                             } else {
-                                "لا توجد تطبيقات مطابقة لمعايير البحث أو التصفية الحالية."
+                                s.usageNoMatchListMsg
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -478,6 +480,7 @@ private fun AppDataUsageRowCard(
     app: AppDataUsageItem,
     onManageAppData: (packageName: String, label: String) -> Unit
 ) {
+    val s = appStrings()
     val telemetryColors = LocalTelemetryColors.current
     val bgRatio = if (app.totalBytes > 0L) {
         ((app.backgroundBytes.toDouble() / app.totalBytes.toDouble()) * 100.0).toInt()
@@ -591,7 +594,7 @@ private fun AppDataUsageRowCard(
                         color = telemetryColors.download
                     )
                     Text(
-                        text = "خلفية: ${formatDataSize(app.backgroundBytes)} ($bgRatio%) • جوال: ${formatDataSize(app.mobileBytes)}",
+                        text = "${s.usageBackgroundShort}: ${formatDataSize(app.backgroundBytes)} ($bgRatio%) • ${s.usageMobileShort}: ${formatDataSize(app.mobileBytes)}",
                         fontFamily = JetBrainsMonoFontFamily,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (bgRatio >= 50) telemetryColors.fair else MaterialTheme.colorScheme.onSurfaceVariant
@@ -612,7 +615,7 @@ private fun AppDataUsageRowCard(
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("إدارة", style = MaterialTheme.typography.labelSmall)
+                        Text(s.usageManageBtn, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }

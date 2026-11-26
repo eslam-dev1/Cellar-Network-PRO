@@ -27,10 +27,10 @@ data class QuickResetState(
     val countdownRemainingSec: Int = 5,
     val isAirplaneModeOn: Boolean = false,
     val beforeDbm: Int? = null,
-    val beforeTech: String = "غير محدد",
+    val beforeTech: String = "--",
     val beforeTower: String = "--",
     val afterDbm: Int? = null,
-    val afterTech: String = "غير محدد",
+    val afterTech: String = "--",
     val afterTower: String = "--",
     val statusMessage: String = ""
 )

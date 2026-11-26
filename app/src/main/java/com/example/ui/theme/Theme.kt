@@ -19,7 +19,9 @@ data class TelemetryColors(
     val poor: Color,
     val upload: Color,
     val download: Color,
-    val cardBorder: Color
+    val cardBorder: Color,
+    val hairline: Color,
+    val hudPanel: Color
 )
 
 val LocalTelemetryColors = staticCompositionLocalOf {
@@ -30,7 +32,9 @@ val LocalTelemetryColors = staticCompositionLocalOf {
         poor = CrimsonAlert,
         upload = ElectricCyan,
         download = SignalEmerald,
-        cardBorder = NocOutline
+        cardBorder = NocOutline,
+        hairline = NocHairline,
+        hudPanel = NocSurfaceElevated
     )
 }
 
@@ -60,8 +64,9 @@ private val NocDarkColorScheme = darkColorScheme(
     surfaceContainerLow = NocSurface,
     surfaceContainer = NocSurfaceElevated,
     surfaceContainerHigh = NocSurfaceHigh,
+    surfaceContainerHighest = Color(0xFF1F3552),
     outline = NocOutline,
-    outlineVariant = Color(0xFF1B2D42)
+    outlineVariant = NocHairline
 )
 
 private val NocLightColorScheme = lightColorScheme(
@@ -73,11 +78,11 @@ private val NocLightColorScheme = lightColorScheme(
     onSecondary = Color.White,
     secondaryContainer = Color(0xFFCDEEFF),
     onSecondaryContainer = Color(0xFF002B45),
-    tertiary = Color(0xFFB86E00),
+    tertiary = LightAmber,
     onTertiary = Color.White,
     tertiaryContainer = Color(0xFFFFE5B8),
     onTertiaryContainer = Color(0xFF361E00),
-    error = Color(0xFFC81E3E),
+    error = LightCrimson,
     onError = Color.White,
     errorContainer = Color(0xFFFFDAD9),
     onErrorContainer = Color(0xFF41000F),
@@ -89,16 +94,17 @@ private val NocLightColorScheme = lightColorScheme(
     onSurfaceVariant = TextSecondaryLight,
     surfaceContainerLow = LightSurface,
     surfaceContainer = LightSurfaceElevated,
-    surfaceContainerHigh = Color(0xFFDCE7F2),
+    surfaceContainerHigh = LightSurfaceHigh,
+    surfaceContainerHighest = Color(0xFFD0DCE9),
     outline = LightOutline,
-    outlineVariant = Color(0xFFD5E1ED)
+    outlineVariant = LightHairline
 )
 
 val AppShapes = Shapes(
     small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 @Composable
@@ -121,17 +127,21 @@ fun NetControlTheme(
             poor = CrimsonAlert,
             upload = ElectricCyan,
             download = SignalEmerald,
-            cardBorder = NocOutline
+            cardBorder = NocOutline,
+            hairline = NocHairline,
+            hudPanel = NocSurfaceElevated
         )
     } else {
         TelemetryColors(
             excellent = LightEmerald,
             good = LightCyan,
-            fair = Color(0xFFB86E00),
-            poor = Color(0xFFC81E3E),
+            fair = LightAmber,
+            poor = LightCrimson,
             upload = LightCyan,
             download = LightEmerald,
-            cardBorder = LightOutline
+            cardBorder = LightOutline,
+            hairline = LightHairline,
+            hudPanel = LightSurfaceElevated
         )
     }
 

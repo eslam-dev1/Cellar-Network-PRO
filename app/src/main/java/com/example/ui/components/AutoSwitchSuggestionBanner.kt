@@ -39,8 +39,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.network.PreferredNetworkTarget
 import com.example.ui.AutoSwitchAlertState
-import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.i18n.appStrings
 import com.example.ui.theme.LocalTelemetryColors
+import com.example.ui.theme.tabularMono
 
 @Composable
 fun AutoSwitchSuggestionBanner(
@@ -52,6 +53,7 @@ fun AutoSwitchSuggestionBanner(
 ) {
     val telemetryColors = LocalTelemetryColors.current
     val alertColor = telemetryColors.poor
+    val s = appStrings()
 
     AnimatedVisibility(
         visible = alertState.isAlertVisible,
@@ -60,9 +62,9 @@ fun AutoSwitchSuggestionBanner(
         modifier = modifier
     ) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = alertColor.copy(alpha = 0.14f),
-            border = BorderStroke(1.5.dp, alertColor.copy(alpha = 0.7f)),
+            shape = RoundedCornerShape(14.dp),
+            color = alertColor.copy(alpha = 0.12f),
+            border = BorderStroke(1.dp, alertColor.copy(alpha = 0.65f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp)
@@ -96,9 +98,8 @@ fun AutoSwitchSuggestionBanner(
                                 color = alertColor
                             )
                             Text(
-                                text = "${alertState.currentDbm ?: "--"} dBm لمدة ${alertState.lowSignalElapsedSec}ث (الحد: ${alertState.criticalThresholdDbm} dBm)",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.labelSmall,
+                                text = "${alertState.currentDbm ?: "--"} dBm • ${alertState.lowSignalElapsedSec}${s.secondsUnit} (${alertState.criticalThresholdDbm} dBm)",
+                                style = MaterialTheme.typography.labelSmall.tabularMono(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -112,7 +113,7 @@ fun AutoSwitchSuggestionBanner(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "تجاهل التنبيه مؤقتاً",
+                            contentDescription = s.dismissTempCd,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -136,6 +137,7 @@ fun AutoSwitchSuggestionBanner(
                             containerColor = alertColor,
                             contentColor = MaterialTheme.colorScheme.onError
                         ),
+                        shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -149,13 +151,15 @@ fun AutoSwitchSuggestionBanner(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "تبديل إلى ${alertState.recommendedTarget.shortLabel}",
+                            text = "${s.switchToPrefix} ${alertState.recommendedTarget.localizedShortLabel(s)}",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                         )
                     }
 
                     OutlinedButton(
                         onClick = onOpenInternetPanel,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()

@@ -1,5 +1,6 @@
 package com.example.data.network
 
+import com.example.ui.i18n.AppStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -23,8 +24,10 @@ class NetworkSpeedTestRunner {
 
     suspend fun runSpeedTest(
         downloadSizeMb: Int = 2,
+        languageCode: String = "ar",
         onProgress: (SpeedTestProgress) -> Unit
     ): SpeedTestProgress = withContext(Dispatchers.IO) {
+        val lang = AppStrings.resolveLanguage(languageCode)
         val downloadBytesTarget = (downloadSizeMb.coerceIn(1, 5) * 1_048_576L)
         val uploadBytesTarget = when (downloadSizeMb) {
             1 -> 262_144L // 256 KB
@@ -36,7 +39,16 @@ class NetworkSpeedTestRunner {
             phase = SpeedTestPhase.PING,
             progressFraction = 0.05f,
             serverLabel = "Cloudflare Edge",
-            statusMessage = "جارٍ قياس زمن الاستجابة الأولي..."
+            statusMessage = when (lang) {
+                "en" -> "Measuring initial ping latency..."
+                "zh" -> "正在测量初始延迟..."
+                "ru" -> "Измерение начальной задержки..."
+                "hi" -> "प्रारंभिक पिंग लेटेंसी मापी जा रही है..."
+                "es" -> "Midiendo la latencia de ping inicial..."
+                "tr" -> "İlk ping gecikmesi ölçülüyor..."
+                "fr" -> "Mesure de la latence ping initiale..."
+                else -> "جارٍ قياس زمن الاستجابة الأولي..."
+            }
         )
         onProgress(current)
 
@@ -49,7 +61,16 @@ class NetworkSpeedTestRunner {
             progressFraction = 0f,
             pingMs = pingMs,
             currentLiveMbps = 0.0,
-            statusMessage = "جارٍ تنزيل ملف اختبار (${downloadSizeMb} MB)..."
+            statusMessage = when (lang) {
+                "en" -> "Downloading test payload (${downloadSizeMb} MB)..."
+                "zh" -> "正在下载测试数据包 (${downloadSizeMb} MB)..."
+                "ru" -> "Загрузка тестового файла (${downloadSizeMb} MB)..."
+                "hi" -> "परीक्षण डेटा डाउनलोड हो रहा है (${downloadSizeMb} MB)..."
+                "es" -> "Descargando carga de prueba (${downloadSizeMb} MB)..."
+                "tr" -> "Test verisi indiriliyor (${downloadSizeMb} MB)..."
+                "fr" -> "Téléchargement de la charge de test (${downloadSizeMb} Mo)..."
+                else -> "جارٍ تنزيل ملف اختبار (${downloadSizeMb} MB)..."
+            }
         )
         onProgress(current)
 
@@ -70,7 +91,16 @@ class NetworkSpeedTestRunner {
                 phase = SpeedTestPhase.FAILED,
                 progressFraction = 0f,
                 currentLiveMbps = 0.0,
-                statusMessage = "تعذر الاتصال بخادم اختبار السرعة — تحقق من اتصال الإنترنت"
+                statusMessage = when (lang) {
+                    "en" -> "Could not reach speed test server — check internet connection"
+                    "zh" -> "无法连接测速服务器 — 请检查网络连接"
+                    "ru" -> "Не удалось подключиться к серверу теста скорости — проверьте интернет"
+                    "hi" -> "स्पीड टेस्ट सर्वर तक नहीं पहुँच सके — इंटरनेट कनेक्शन जांचें"
+                    "es" -> "No se pudo conectar al servidor de prueba — comprueba tu conexión"
+                    "tr" -> "Hız testi sunucusuna ulaşılamadı — internet bağlantısını kontrol edin"
+                    "fr" -> "Impossible de joindre le serveur de test — vérifiez votre connexion"
+                    else -> "تعذر الاتصال بخادم اختبار السرعة — تحقق من اتصال الإنترنت"
+                }
             )
             onProgress(failed)
             return@withContext failed
@@ -79,6 +109,7 @@ class NetworkSpeedTestRunner {
         val (finalDownloadMbps, downloadedBytes, usedServer) = downloadResult
 
         // 2. Upload phase (POST small chunked payload)
+        val uploadKb = uploadBytesTarget / 1024
         current = current.copy(
             phase = SpeedTestPhase.UPLOAD,
             progressFraction = 0f,
@@ -86,7 +117,16 @@ class NetworkSpeedTestRunner {
             downloadMbps = finalDownloadMbps,
             downloadedBytes = downloadedBytes,
             serverLabel = usedServer,
-            statusMessage = "جارٍ رفع بيانات الاختبار (${uploadBytesTarget / 1024} KB)..."
+            statusMessage = when (lang) {
+                "en" -> "Uploading test payload ($uploadKb KB)..."
+                "zh" -> "正在上传测试数据 ($uploadKb KB)..."
+                "ru" -> "Отправка тестовых данных ($uploadKb KB)..."
+                "hi" -> "परीक्षण डेटा अपलोड हो रहा है ($uploadKb KB)..."
+                "es" -> "Subiendo carga de prueba ($uploadKb KB)..."
+                "tr" -> "Test verisi yükleniyor ($uploadKb KB)..."
+                "fr" -> "Envoi de la charge de test ($uploadKb Ko)..."
+                else -> "جارٍ رفع بيانات الاختبار ($uploadKb KB)..."
+            }
         )
         onProgress(current)
 
@@ -119,9 +159,27 @@ class NetworkSpeedTestRunner {
             uploadedBytes = uploadedBytes,
             serverLabel = usedServer,
             statusMessage = if (finalUploadMbps != null) {
-                "اكتمل اختبار التنزيل والرفع بنجاح عبر $usedServer"
+                when (lang) {
+                    "en" -> "Download and upload test completed via $usedServer"
+                    "zh" -> "已通过 $usedServer 完成下载与上传测速"
+                    "ru" -> "Тест загрузки и отдачи завершён через $usedServer"
+                    "hi" -> "$usedServer के माध्यम से डाउनलोड और अपलोड परीक्षण पूर्ण हुआ"
+                    "es" -> "Prueba de descarga y subida completada mediante $usedServer"
+                    "tr" -> "İndirme ve yükleme testi $usedServer üzerinden tamamlandı"
+                    "fr" -> "Test de téléchargement et d'envoi terminé via $usedServer"
+                    else -> "اكتمل اختبار التنزيل والرفع بنجاح عبر $usedServer"
+                }
             } else {
-                "اكتمل اختبار التنزيل بنجاح (تعذر قياس الرفع على هذا الخادم)"
+                when (lang) {
+                    "en" -> "Download test completed (upload check unavailable on this server)"
+                    "zh" -> "下载测速已完成 (当前服务器无法测算上传速度)"
+                    "ru" -> "Тест загрузки завершён (измерение отдачи недоступно)"
+                    "hi" -> "डाउनलोड परीक्षण पूर्ण (इस सर्वर पर अपलोड जांच उपलब्ध नहीं है)"
+                    "es" -> "Prueba de descarga completada (comprobación de subida no disponible)"
+                    "tr" -> "İndirme testi tamamlandı (bu sunucuda yükleme testi kullanılamıyor)"
+                    "fr" -> "Test de téléchargement terminé (mesure d'envoi indisponible)"
+                    else -> "اكتمل اختبار التنزيل بنجاح (تعذر قياس الرفع على هذا الخادم)"
+                }
             },
             timestampMillis = System.currentTimeMillis()
         )

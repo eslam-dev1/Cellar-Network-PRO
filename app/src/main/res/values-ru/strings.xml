@@ -37,4 +37,6 @@
     <string name="cd_widget_speed">Иконка скорости</string>
     <string name="field_test_mode_title">Инженерный режим (Field Test)</string>
     <string name="field_test_mode_subtitle">Радиопараметры базовой станции, полосы и оператора в реальном времени</string>
+    <string name="ai_analyst_title">AI-аналитик сети</string>
+    <string name="ai_analyst_subtitle">Мгновенный AI-анализ производительности сети, уровня сигнала и умные рекомендации</string>
 </resources>

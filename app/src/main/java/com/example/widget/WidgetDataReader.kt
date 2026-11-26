@@ -28,16 +28,18 @@ import com.example.data.local.UserPreferencesRepository
 import com.example.data.network.SignalQuality
 import com.example.data.network.TransportType
 import com.example.service.NetworkMonitorServiceController
+import com.example.ui.i18n.AppStrings
 import kotlinx.coroutines.flow.first
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 data class NetworkWidgetSnapshot(
+    val languageCode: String = "ar",
     val isConnected: Boolean = false,
     val activeTransport: TransportType = TransportType.NONE,
-    val techLabel: String = "غير متصل",
-    val carrierName: String = "غير معروف",
+    val techLabel: String = "--",
+    val carrierName: String = "--",
     val signalDbm: Int? = null,
     val cellularSignalDbm: Int? = null,
     val signalLevel: Int = 0,
@@ -120,6 +122,8 @@ object WidgetDataReader {
         } catch (_: Exception) {
             UserPreferences()
         }
+        val lang = AppStrings.resolveLanguage(userPrefs.appLanguage)
+        val strings = AppStrings.forLanguage(lang)
         val batterySaverActive = computeIsBatterySaverActive(appContext, userPrefs)
         val isServiceRunning = NetworkMonitorServiceController.isRunning.value
         val bgMonitoringActive = isServiceRunning ||
@@ -161,9 +165,19 @@ object WidgetDataReader {
             else -> TransportType.NONE
         }
 
+        val fallbackCarrier = when (lang) {
+            "en" -> "Network"
+            "zh" -> "网络"
+            "ru" -> "Сеть"
+            "hi" -> "नेटवर्क"
+            "es" -> "Red"
+            "tr" -> "Ağ"
+            "fr" -> "Réseau"
+            else -> "الشبكة"
+        }
         val carrierName = tm.networkOperatorName?.takeIf { it.isNotBlank() }
             ?: cachedCarrier?.takeIf { it.isNotBlank() }
-            ?: "الشبكة"
+            ?: fallbackCarrier
 
         val networkTypeInt = if (hasPhonePerm) {
             try {
@@ -178,10 +192,10 @@ object WidgetDataReader {
             }
         } else TelephonyManager.NETWORK_TYPE_UNKNOWN
 
-        val rawCellTech = resolveCellularTechLabel(networkTypeInt)
+        val rawCellTech = resolveCellularTechLabel(networkTypeInt, strings.unspecified)
         // Prefer richer DisplayInfo label (e.g., 5G+, 5G NSA, 4G+ LTE-A) from active monitor/FGS cache
         val cellTechLabel = when {
-            !cachedTech.isNullOrBlank() && cachedTech != "غير محدد" -> cachedTech
+            !cachedTech.isNullOrBlank() && cachedTech != "غير محدد" && cachedTech != strings.unspecified && cachedTech != "--" -> cachedTech
             else -> rawCellTech
         }
 
@@ -279,12 +293,13 @@ object WidgetDataReader {
             else -> SignalQuality.POOR
         }
 
+        val isCellTechKnown = cellTechLabel != "غير محدد" && cellTechLabel != strings.unspecified && cellTechLabel != "--"
         val techLabel = when (activeTransport) {
             TransportType.WIFI -> "Wi-Fi"
-            TransportType.CELLULAR -> if (cellTechLabel != "غير محدد") cellTechLabel else "بيانات الجوال"
-            TransportType.VPN -> if (cellTechLabel != "غير محدد") "VPN • $cellTechLabel" else "VPN"
-            TransportType.ETHERNET -> "إيثرنت"
-            TransportType.NONE -> if (cellDbm != null) cellTechLabel else "غير متصل"
+            TransportType.CELLULAR -> if (isCellTechKnown) cellTechLabel else strings.transportCellular
+            TransportType.VPN -> if (isCellTechKnown) "VPN • $cellTechLabel" else "VPN"
+            TransportType.ETHERNET -> strings.transportEthernet
+            TransportType.NONE -> if (cellDbm != null && isCellTechKnown) cellTechLabel else strings.disconnected
         }
 
         val latestSpeedLog = try {
@@ -294,6 +309,7 @@ object WidgetDataReader {
         }
 
         return NetworkWidgetSnapshot(
+            languageCode = lang,
             isConnected = isConnected,
             activeTransport = activeTransport,
             techLabel = techLabel,
@@ -364,7 +380,7 @@ object WidgetDataReader {
         return dbm?.takeIf { it != CellInfo.UNAVAILABLE && it in -150..-20 }
     }
 
-    private fun resolveCellularTechLabel(networkType: Int): String {
+    private fun resolveCellularTechLabel(networkType: Int, fallback: String = "--"): String {
         return when (networkType) {
             TelephonyManager.NETWORK_TYPE_NR -> "5G NR"
             TelephonyManager.NETWORK_TYPE_LTE -> "4G LTE"
@@ -375,7 +391,7 @@ object WidgetDataReader {
             TelephonyManager.NETWORK_TYPE_UMTS -> "3G UMTS"
             TelephonyManager.NETWORK_TYPE_EDGE -> "2G EDGE"
             TelephonyManager.NETWORK_TYPE_GPRS -> "2G GPRS"
-            else -> "غير محدد"
+            else -> fallback
         }
     }
 
@@ -383,12 +399,31 @@ object WidgetDataReader {
         return SimpleDateFormat("HH:mm", Locale.US).format(Date(timestampMillis))
     }
 
-    fun formatRelativeSpeedAge(timestampMillis: Long): String {
+    fun formatRelativeSpeedAge(timestampMillis: Long, languageCode: String = "ar"): String {
+        val lang = AppStrings.resolveLanguage(languageCode)
         val diffMin = ((System.currentTimeMillis() - timestampMillis) / 60_000L).coerceAtLeast(0L)
         return when {
-            diffMin < 1L -> "الآن"
-            diffMin < 60L -> "منذ ${diffMin}د"
-            diffMin < 24 * 60L -> "منذ ${diffMin / 60}س"
+            diffMin < 1L -> AppStrings.forLanguage(lang).now
+            diffMin < 60L -> when (lang) {
+                "en" -> "${diffMin}m ago"
+                "zh" -> "${diffMin}分钟前"
+                "ru" -> "${diffMin}м назад"
+                "hi" -> "${diffMin}मि पहले"
+                "es" -> "hace ${diffMin}m"
+                "tr" -> "${diffMin}dk önce"
+                "fr" -> "il y a ${diffMin}min"
+                else -> "منذ ${diffMin}د"
+            }
+            diffMin < 24 * 60L -> when (lang) {
+                "en" -> "${diffMin / 60}h ago"
+                "zh" -> "${diffMin / 60}小时前"
+                "ru" -> "${diffMin / 60}ч назад"
+                "hi" -> "${diffMin / 60}घं पहले"
+                "es" -> "hace ${diffMin / 60}h"
+                "tr" -> "${diffMin / 60}sa önce"
+                "fr" -> "il y a ${diffMin / 60}h"
+                else -> "منذ ${diffMin / 60}س"
+            }
             else -> SimpleDateFormat("MM/dd", Locale.US).format(Date(timestampMillis))
         }
     }

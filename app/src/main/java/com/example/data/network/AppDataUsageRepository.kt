@@ -17,6 +17,8 @@ import android.os.Process
 import android.telephony.TelephonyManager
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.os.ConfigurationCompat
+import com.example.ui.i18n.AppStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -28,20 +30,39 @@ import java.util.concurrent.TimeUnit
 enum class DataUsagePeriod(val arabicLabel: String) {
     TODAY("اليوم"),
     LAST_7_DAYS("آخر 7 أيام"),
-    BILLING_CYCLE("الدورة الشهرية")
+    BILLING_CYCLE("الدورة الشهرية");
+
+    fun localizedLabel(strings: AppStrings): String = when (this) {
+        TODAY -> strings.dataUsageTodayPeriod
+        LAST_7_DAYS -> strings.usagePeriodLast7Days
+        BILLING_CYCLE -> strings.dataUsageCyclePeriod
+    }
 }
 
 enum class DataUsageNetworkFilter(val arabicLabel: String) {
     MOBILE("بيانات الجوال"),
     WIFI("واي فاي"),
-    ALL("الكل")
+    ALL("الكل");
+
+    fun localizedLabel(strings: AppStrings): String = when (this) {
+        MOBILE -> strings.dataUsageMobileFilter
+        WIFI -> strings.dataUsageWifiFilter
+        ALL -> strings.dataUsageAllPeriod
+    }
 }
 
 enum class AppDataSortOption(val arabicLabel: String) {
     TOTAL("الأكثر استهلاكاً"),
     DOWNLOAD("الأكثر تنزيلاً"),
     UPLOAD("الأكثر رفعاً"),
-    BACKGROUND("استهلاك الخلفية")
+    BACKGROUND("استهلاك الخلفية");
+
+    fun localizedLabel(strings: AppStrings): String = when (this) {
+        TOTAL -> strings.dataUsageTotalSort
+        DOWNLOAD -> strings.dataUsageDownSort
+        UPLOAD -> strings.dataUsageUpSort
+        BACKGROUND -> strings.usageSortBackground
+    }
 }
 
 data class AppDataUsageItem(
@@ -138,8 +159,10 @@ class AppDataUsageRepository(private val context: Context) {
     suspend fun loadUsageSnapshot(
         period: DataUsagePeriod,
         networkFilter: DataUsageNetworkFilter,
-        billingCycleStartDay: Int
+        billingCycleStartDay: Int,
+        languageCode: String? = null
     ): DataUsageSnapshot = withContext(Dispatchers.IO) {
+        val lang = if (!languageCode.isNullOrBlank()) AppStrings.resolveLanguage(languageCode) else activeLanguage()
         val hasAccess = hasUsageAccessPermission()
         val now = System.currentTimeMillis()
         val cycleWindow = computeBillingCycleWindow(now, billingCycleStartDay)
@@ -163,7 +186,7 @@ class AppDataUsageRepository(private val context: Context) {
                 cycleEndMillis = cycleWindow.endMillis,
                 cycleDaysTotal = cycleWindow.totalDays,
                 cycleDaysElapsed = cycleWindow.elapsedDays,
-                errorMessage = "خدمة إحصائيات الشبكة غير متاحة على هذا الجهاز",
+                errorMessage = currentErrorString("stats_unavailable", lang),
                 lastRefreshedMillis = now
             )
         }
@@ -232,9 +255,9 @@ class AppDataUsageRepository(private val context: Context) {
                 target = uidMap
             )
         } catch (se: SecurityException) {
-            queryError = "يرجى تفعيل صلاحية الوصول للاستخدام لعرض تفاصيل التطبيقات"
+            queryError = currentErrorString("usage_access_needed", lang)
         } catch (e: Exception) {
-            queryError = e.localizedMessage ?: "تعذر قراءة إحصائيات البيانات"
+            queryError = e.localizedMessage ?: currentErrorString("read_failed", lang)
         }
 
         val mobileDeviceSummary = queryDeviceSummarySafely(
@@ -290,7 +313,7 @@ class AppDataUsageRepository(private val context: Context) {
             val totalForFilter = rx + tx
             if (totalForFilter <= 0L) return@mapNotNull null
 
-            val meta = resolveAppMetadata(uid)
+            val meta = resolveAppMetadata(uid, lang)
             AppDataUsageItem(
                 uid = uid,
                 packageName = meta.packageName,
@@ -492,18 +515,118 @@ class AppDataUsageRepository(private val context: Context) {
         return points
     }
 
-    private fun resolveAppMetadata(uid: Int): ResolvedAppMeta {
-        appMetaCache[uid]?.let { return it }
+    private fun activeLanguage(): String {
+        val locale = try {
+            ConfigurationCompat.getLocales(context.resources.configuration).get(0) ?: Locale.getDefault()
+        } catch (_: Exception) {
+            Locale.getDefault()
+        }
+        return when (locale.language.lowercase()) {
+            "ar", "zh", "ru", "hi", "es", "tr", "fr" -> locale.language.lowercase()
+            else -> "en"
+        }
+    }
+
+    private fun currentErrorString(key: String, lang: String): String = when (lang) {
+        "ar" -> when (key) {
+            "stats_unavailable" -> "خدمة إحصائيات الشبكة غير متاحة على هذا الجهاز"
+            "usage_access_needed" -> "يرجى تفعيل صلاحية الوصول للاستخدام لعرض تفاصيل التطبيقات"
+            else -> "تعذر قراءة إحصائيات البيانات"
+        }
+        "zh" -> when (key) {
+            "stats_unavailable" -> "此设备不支持网络统计服务"
+            "usage_access_needed" -> "请授予使用情况访问权限以查看应用明细"
+            else -> "无法读取数据使用统计"
+        }
+        "ru" -> when (key) {
+            "stats_unavailable" -> "Служба статистики сети недоступна на этом устройстве"
+            "usage_access_needed" -> "Предоставьте доступ к статистике использования"
+            else -> "Не удалось прочитать статистику трафика"
+        }
+        "hi" -> when (key) {
+            "stats_unavailable" -> "इस डिवाइस पर NetworkStatsManager उपलब्ध नहीं है"
+            "usage_access_needed" -> "ऐप-वार विवरण देखने के लिए उपयोग पहुँच अनुमति दें"
+            else -> "डेटा उपयोग आँकड़े पढ़ने में असमर्थ"
+        }
+        "es" -> when (key) {
+            "stats_unavailable" -> "NetworkStatsManager no está disponible en este dispositivo"
+            "usage_access_needed" -> "Concede el permiso de acceso de uso para ver los detalles por aplicación"
+            else -> "No se pudieron leer las estadísticas de uso de datos"
+        }
+        "tr" -> when (key) {
+            "stats_unavailable" -> "Bu cihazda NetworkStatsManager kullanılamıyor"
+            "usage_access_needed" -> "Uygulama bazlı ayrıntıları görmek için Kullanım Erişimi izni verin"
+            else -> "Veri kullanımı istatistikleri okunamadı"
+        }
+        "fr" -> when (key) {
+            "stats_unavailable" -> "NetworkStatsManager est indisponible sur cet appareil"
+            "usage_access_needed" -> "Veuillez accorder l'accès aux données d'utilisation pour voir le détail par application"
+            else -> "Impossible de lire les statistiques d'utilisation des données"
+        }
+        else -> when (key) {
+            "stats_unavailable" -> "NetworkStatsManager is unavailable on this device"
+            "usage_access_needed" -> "Please grant Usage Access permission to view per-app details"
+            else -> "Unable to read data usage statistics"
+        }
+    }
+
+    private fun resolveAppMetadata(uid: Int, lang: String): ResolvedAppMeta {
+        appMetaCache[uid]?.let {
+            if (!it.isSystemGroup) return it
+        }
 
         val special = when (uid) {
-            NetworkStats.Bucket.UID_REMOVED -> ResolvedAppMeta("تطبيقات محذوفة", null, null, true)
-            NetworkStats.Bucket.UID_TETHERING -> ResolvedAppMeta("نقطة الاتصال والربط", null, null, true)
-            0 -> ResolvedAppMeta("نواة النظام (Root)", null, null, true)
-            Process.SYSTEM_UID -> ResolvedAppMeta("نظام أندرويد", "android", null, true)
+            NetworkStats.Bucket.UID_REMOVED -> ResolvedAppMeta(
+                when (lang) {
+                    "ar" -> "تطبيقات محذوفة"
+                    "zh" -> "已卸载的应用"
+                    "ru" -> "Удалённые приложения"
+                    "hi" -> "हटाए गए ऐप्स"
+                    "es" -> "Aplicaciones desinstaladas"
+                    "tr" -> "Kaldırılan Uygulamalar"
+                    "fr" -> "Applications désinstallées"
+                    else -> "Uninstalled Apps"
+                }, null, null, true
+            )
+            NetworkStats.Bucket.UID_TETHERING -> ResolvedAppMeta(
+                when (lang) {
+                    "ar" -> "نقطة الاتصال والربط"
+                    "zh" -> "热点与网络共享"
+                    "ru" -> "Точка доступа и модем"
+                    "hi" -> "हॉटस्पॉट और टेथरिंग"
+                    "es" -> "Punto de acceso y anclaje"
+                    "tr" -> "Erişim Noktası ve Bağlantı Paylaşımı"
+                    "fr" -> "Point d'accès et partage de connexion"
+                    else -> "Hotspot & Tethering"
+                }, null, null, true
+            )
+            0 -> ResolvedAppMeta(
+                when (lang) {
+                    "ar" -> "نواة النظام (Root)"
+                    "zh" -> "系统内核 (Root)"
+                    "ru" -> "Ядро системы (Root)"
+                    "hi" -> "OS कर्नेल (Root)"
+                    "es" -> "Núcleo del sistema (Root)"
+                    "tr" -> "İşletim Sistemi Çekirdeği (Root)"
+                    "fr" -> "Noyau système (Root)"
+                    else -> "OS Kernel (Root)"
+                }, null, null, true
+            )
+            Process.SYSTEM_UID -> ResolvedAppMeta(
+                when (lang) {
+                    "ar" -> "نظام أندرويد"
+                    "zh" -> "Android 系统"
+                    "ru" -> "Система Android"
+                    "hi" -> "Android सिस्टम"
+                    "es" -> "Sistema Android"
+                    "tr" -> "Android Sistemi"
+                    "fr" -> "Système Android"
+                    else -> "Android OS"
+                }, "android", null, true
+            )
             else -> null
         }
         if (special != null) {
-            appMetaCache[uid] = special
             return special
         }
 
@@ -533,8 +656,18 @@ class AppDataUsageRepository(private val context: Context) {
             }
         } else {
             val uidName = pm.getNameForUid(uid)?.substringBefore(':')
+            val sysFallback = when (lang) {
+                "ar" -> "خدمات النظام ($uid)"
+                "zh" -> "系统服务 ($uid)"
+                "ru" -> "Системные службы ($uid)"
+                "hi" -> "सिस्टम सेवाएँ ($uid)"
+                "es" -> "Servicios del sistema ($uid)"
+                "tr" -> "Sistem Hizmetleri ($uid)"
+                "fr" -> "Services système ($uid)"
+                else -> "System Services ($uid)"
+            }
             ResolvedAppMeta(
-                appName = uidName?.takeIf { it.isNotBlank() } ?: "خدمات النظام ($uid)",
+                appName = uidName?.takeIf { it.isNotBlank() } ?: sysFallback,
                 packageName = null,
                 icon = null,
                 isSystemGroup = true

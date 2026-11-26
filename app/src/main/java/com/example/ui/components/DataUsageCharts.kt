@@ -82,6 +82,7 @@ import com.example.data.network.DailyUsagePoint
 import com.example.data.network.DataUsageNetworkFilter
 import com.example.data.network.DataUsagePeriod
 import com.example.data.network.DataUsageSnapshot
+import com.example.ui.i18n.appStrings
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalTelemetryColors
 import java.util.Locale
@@ -104,6 +105,7 @@ fun DataLimitQuotaCard(
     onEditLimitClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val s = appStrings()
     val telemetryColors = LocalTelemetryColors.current
     val limitBytes = (preferences.monthlyDataLimitGb.toDouble() * 1_073_741_824.0).toLong().coerceAtLeast(1L)
     val usedBytes = snapshot.cycleMobileBytes
@@ -147,7 +149,7 @@ fun DataLimitQuotaCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Icon(
                         imageVector = Icons.Rounded.DataUsage,
                         contentDescription = null,
@@ -156,17 +158,19 @@ fun DataLimitQuotaCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
                         Text(
-                            text = "حد الباقة الشهري (بيانات الجوال)",
+                            text = s.usageMonthlyQuotaTitle,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "اليوم ${snapshot.cycleDaysElapsed} من ${snapshot.cycleDaysTotal} • يتجدد يوم ${preferences.billingCycleStartDay}",
+                            text = "${s.usageDayWord} ${snapshot.cycleDaysElapsed} ${s.usageOfWord} ${snapshot.cycleDaysTotal} • ${s.usageRenewsDayPrefix} ${preferences.billingCycleStartDay}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.width(8.dp))
 
                 OutlinedButton(
                     onClick = onEditLimitClick,
@@ -181,7 +185,7 @@ fun DataLimitQuotaCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("تعديل الحد")
+                    Text(s.dataUsageEditLimitBtn)
                 }
             }
 
@@ -230,7 +234,7 @@ fun DataLimitQuotaCard(
                             color = statusColor
                         )
                         Text(
-                            text = "مستهلك",
+                            text = s.usageConsumedLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -248,17 +252,17 @@ fun DataLimitQuotaCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     QuotaMiniStatRow(
-                        label = "المتبقي من الباقة",
+                        label = s.usageRemainingQuotaLabel,
                         value = formatDataSize(remainingBytes),
                         valueColor = statusColor
                     )
                     QuotaMiniStatRow(
-                        label = "المسموح يومياً الآن",
-                        value = "${formatDataSize(dailySafeBudgetBytes)}/يوم",
+                        label = s.usageDailyBudgetLabel,
+                        value = "${formatDataSize(dailySafeBudgetBytes)}${s.usagePerDaySuffix}",
                         valueColor = telemetryColors.download
                     )
                     QuotaMiniStatRow(
-                        label = "التوقع بنهاية الدورة",
+                        label = s.usageProjectedCycleLabel,
                         value = formatDataSize(projectedCycleBytes),
                         valueColor = if (projectedCycleBytes > limitBytes) telemetryColors.poor else telemetryColors.excellent
                     )
@@ -290,9 +294,9 @@ fun DataLimitQuotaCard(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (usedPercent >= 100) {
-                                "تم تجاوز الحد الشهري المحدد للباقة (${preferences.monthlyDataLimitGb.roundToInt()} GB)!"
+                                "${s.usageLimitExceededPrefix} (${preferences.monthlyDataLimitGb.roundToInt()} GB)!"
                             } else {
-                                "تنبيه: استهلاكك وصل إلى $usedPercent% وتجاوز عتبة التحذير (${preferences.dataWarningThresholdPercent}%)."
+                                "${s.usageWarningThresholdPart1} $usedPercent% ${s.usageWarningThresholdPart2} (${preferences.dataWarningThresholdPercent}%)."
                             },
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                             color = statusColor
@@ -346,8 +350,9 @@ fun AppShareDonutChart(
     networkFilter: DataUsageNetworkFilter,
     modifier: Modifier = Modifier
 ) {
+    val s = appStrings()
     val cdDonut = stringResource(R.string.cd_data_donut_chart)
-    val slices = remember(apps) {
+    val slices = remember(apps, s) {
         if (apps.isEmpty()) {
             emptyList()
         } else {
@@ -375,7 +380,7 @@ fun AppShareDonutChart(
                         add(
                             DonutSlice(
                                 uid = null,
-                                label = "تطبيقات أخرى (${others.size})",
+                                label = "${s.usageOtherAppsPrefix} (${others.size})",
                                 bytes = othersBytes,
                                 rxBytes = others.sumOf { it.rxBytes },
                                 txBytes = others.sumOf { it.txBytes },
@@ -414,11 +419,11 @@ fun AppShareDonutChart(
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Text(
-                        text = "حصة التطبيقات من الاستهلاك",
+                        text = s.usageAppShareTitle,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
                     Text(
-                        text = "اضغط على أي تطبيق لعرض تفاصيل التنزيل والرفع والخلفية (${networkFilter.arabicLabel})",
+                        text = "${s.usageAppShareSubtitlePrefix} (${networkFilter.localizedLabel(s)})",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -435,7 +440,7 @@ fun AppShareDonutChart(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "لا توجد بيانات استهلاك مسجلة لهذه الفترة حتى الآن.",
+                        text = s.usageNoPeriodDataMsg,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -484,7 +489,7 @@ fun AppShareDonutChart(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "الإجمالي",
+                                text = s.usageTotalLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -575,7 +580,7 @@ fun AppShareDonutChart(
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "↓ تنزيل: ${formatDataSize(selectedSlice.rxBytes)}   •   ↑ رفع: ${formatDataSize(selectedSlice.txBytes)}   •   خلفية: ${formatDataSize(selectedSlice.bgBytes)}",
+                                text = "↓ ${s.speedTestDownLabel}: ${formatDataSize(selectedSlice.rxBytes)}   •   ↑ ${s.speedTestUpLabel}: ${formatDataSize(selectedSlice.txBytes)}   •   ${s.usageBackgroundShort}: ${formatDataSize(selectedSlice.bgBytes)}",
                                 fontFamily = JetBrainsMonoFontFamily,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -597,6 +602,7 @@ fun DailyUsageTrendChart(
     cycleDaysTotal: Int,
     modifier: Modifier = Modifier
 ) {
+    val s = appStrings()
     val telemetryColors = LocalTelemetryColors.current
     val cdDailyChart = stringResource(R.string.cd_data_daily_chart)
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
@@ -654,9 +660,9 @@ fun DailyUsageTrendChart(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (period == DataUsagePeriod.TODAY) {
-                            "التوزيع الزمني لليوم (كل 4 ساعات)"
+                            s.usageTodayHourlyTitle
                         } else {
-                            "المخطط اليومي لاستهلاك البيانات"
+                            s.usageDailyChartTitle
                         },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
@@ -673,7 +679,7 @@ fun DailyUsageTrendChart(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "فعّل صلاحية الوصول للاستخدام لعرض المخطط اليومي التفصيلي.",
+                        text = s.usageDailyChartNoPermMsg,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -700,7 +706,7 @@ fun DailyUsageTrendChart(
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "جوال: ${formatDataSize(selectedPoint.mobileBytes)}  •  واي فاي: ${formatDataSize(selectedPoint.wifiBytes)}",
+                                text = "${s.usageMobileShort}: ${formatDataSize(selectedPoint.mobileBytes)}  •  ${s.dataUsageWifiFilter}: ${formatDataSize(selectedPoint.wifiBytes)}",
                                 fontFamily = JetBrainsMonoFontFamily,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -844,13 +850,13 @@ fun DailyUsageTrendChart(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (networkFilter != DataUsageNetworkFilter.WIFI) {
-                            ChartDotLegend("جوال", mobileColor)
+                            ChartDotLegend(s.usageMobileShort, mobileColor)
                         }
                         if (networkFilter != DataUsageNetworkFilter.MOBILE) {
-                            ChartDotLegend("واي فاي", wifiColor)
+                            ChartDotLegend(s.dataUsageWifiFilter, wifiColor)
                         }
                         if (period != DataUsagePeriod.TODAY && networkFilter != DataUsageNetworkFilter.WIFI) {
-                            ChartDotLegend("الحد اليومي", budgetColor)
+                            ChartDotLegend(s.usageDailyLimitLegend, budgetColor)
                         }
                     }
                     Text(
@@ -888,6 +894,7 @@ fun TopAppsHorizontalBarChart(
     apps: List<AppDataUsageItem>,
     modifier: Modifier = Modifier
 ) {
+    val s = appStrings()
     val telemetryColors = LocalTelemetryColors.current
     val topApps = remember(apps) { apps.take(7) }
     val maxAppBytes = remember(topApps) {
@@ -918,22 +925,22 @@ fun TopAppsHorizontalBarChart(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "أكثر التطبيقات استهلاكاً (تنزيل / رفع)",
+                        text = s.usageTopAppsChartTitle,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ChartDotLegend("تنزيل (RX)", telemetryColors.download)
-                ChartDotLegend("رفع (TX)", telemetryColors.upload)
+                ChartDotLegend("${s.speedTestDownLabel} (RX)", telemetryColors.download)
+                ChartDotLegend("${s.speedTestUpLabel} (TX)", telemetryColors.upload)
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
             if (topApps.isEmpty()) {
                 Text(
-                    text = "لا توجد بيانات تطبيقات متاحة حالياً.",
+                    text = s.usageTopAppsEmptyMsg,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1052,6 +1059,7 @@ fun DataLimitConfigDialog(
     onDismiss: () -> Unit,
     onSave: (limitGb: Float, warningPct: Int, billingDay: Int, alertsEnabled: Boolean) -> Unit
 ) {
+    val s = appStrings()
     var limitGb by remember { mutableFloatStateOf(currentLimitGb.coerceIn(1f, 300f)) }
     var warningPct by remember { mutableIntStateOf(currentWarningPercent) }
     var billingDay by remember { mutableIntStateOf(currentBillingStartDay) }
@@ -1061,14 +1069,14 @@ fun DataLimitConfigDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "إدارة حد استهلاك الشبكة",
+                text = s.usageLimitDialogTitle,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "الحد الشهري للبيانات: ${limitGb.roundToInt()} GB",
+                    text = "${s.usageMonthlyLimitPrefix}: ${limitGb.roundToInt()} GB",
                     fontFamily = JetBrainsMonoFontFamily,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.primary
@@ -1097,7 +1105,7 @@ fun DataLimitConfigDialog(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 Text(
-                    text = "عتبة التنبيه عند الاقتراب من الحد",
+                    text = s.usageWarningThresholdTitle,
                     style = MaterialTheme.typography.labelLarge
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1112,7 +1120,7 @@ fun DataLimitConfigDialog(
                 }
 
                 Text(
-                    text = "يوم تجديد الباقة الشهرية",
+                    text = s.usageBillingDayTitle,
                     style = MaterialTheme.typography.labelLarge
                 )
                 FlowRow(
@@ -1123,7 +1131,7 @@ fun DataLimitConfigDialog(
                         FilterChip(
                             selected = billingDay == day,
                             onClick = { billingDay = day },
-                            label = { Text("يوم $day") },
+                            label = { Text("${s.usageDayWord} $day") },
                             modifier = Modifier.testTag("billing_day_chip_$day")
                         )
                     }
@@ -1135,8 +1143,9 @@ fun DataLimitConfigDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "إظهار تنبيهات تجاوز الحد",
-                        style = MaterialTheme.typography.bodyMedium
+                        text = s.usageShowLimitAlertsLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
                     )
                     Switch(
                         checked = alertsEnabled,
@@ -1151,12 +1160,12 @@ fun DataLimitConfigDialog(
                 onClick = { onSave(limitGb, warningPct, billingDay, alertsEnabled) },
                 modifier = Modifier.testTag("save_data_limit_button")
             ) {
-                Text("حفظ الحد")
+                Text(s.usageSaveLimitBtn)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("إلغاء")
+                Text(s.cancel)
             }
         }
     )

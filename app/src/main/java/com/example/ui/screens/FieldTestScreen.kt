@@ -37,10 +37,10 @@ import androidx.compose.material.icons.rounded.SettingsInputAntenna
 import androidx.compose.material.icons.rounded.SimCard
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -69,10 +69,16 @@ import com.example.data.network.FieldTestCellDetail
 import com.example.data.network.NetworkTelemetrySnapshot
 import com.example.data.network.TransportType
 import com.example.ui.NetworkUiState
+import com.example.ui.components.NocHairlineDivider
+import com.example.ui.components.NocHudCard
+import com.example.ui.components.NocKpiTile
+import com.example.ui.components.NocSectionHeader
+import com.example.ui.components.NocStatusPill
 import com.example.ui.components.TelemetryKeyValueRow
 import com.example.ui.components.formatThroughput
-import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.i18n.appStrings
 import com.example.ui.theme.LocalTelemetryColors
+import com.example.ui.theme.tabularMono
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -87,6 +93,7 @@ fun FieldTestScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val s = appStrings()
     val telemetryColors = LocalTelemetryColors.current
     val useMbps = state.preferences.useMbps
 
@@ -120,7 +127,7 @@ fun FieldTestScreen(
         val report = buildFieldTestReport(snapshot)
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboard?.setPrimaryClip(ClipData.newPlainText("NetControl Field Test", report))
-        onShowMessage("تم نسخ تقرير الاختبار الميداني التقني")
+        onShowMessage(s.ftReportCopiedMsg)
     }
 
     LazyColumn(
@@ -128,13 +135,14 @@ fun FieldTestScreen(
             .fillMaxSize()
             .testTag("field_test_screen_list"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Live Engineering Header & Controls
+        // 1. Live Engineering HUD Header & Controls
         item {
             Card(
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 border = BorderStroke(1.dp, signalAccent.copy(alpha = 0.45f))
             ) {
                 Box(
@@ -143,12 +151,18 @@ fun FieldTestScreen(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    signalAccent.copy(alpha = 0.14f),
+                                    signalAccent.copy(alpha = 0.12f),
                                     MaterialTheme.colorScheme.surface
                                 )
                             )
                         )
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(signalAccent.copy(alpha = 0.85f))
+                    )
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -159,36 +173,21 @@ fun FieldTestScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isFrozen) telemetryColors.fair else telemetryColors.excellent)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (isFrozen) "قراءة مجمّدة • $updatedTimeText" else "مباشر • $updatedTimeText",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = if (isFrozen) telemetryColors.fair else telemetryColors.excellent
-                                )
-                            }
+                            NocStatusPill(
+                                text = if (isFrozen) "${s.ftFrozenLabel} • $updatedTimeText" else "${s.ftLiveLabel} • $updatedTimeText",
+                                color = if (isFrozen) telemetryColors.fair else telemetryColors.excellent,
+                                showDot = true,
+                                isMono = true
+                            )
 
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                            ) {
-                                Text(
-                                    text = fieldTest.overrideDisplayMode.takeIf { it != "قياسي" && it != "--" }
-                                        ?: snapshot.cellularTechLabel,
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = signalAccent,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
+                            NocStatusPill(
+                                text = fieldTest.overrideDisplayMode.takeIf {
+                                    it != "قياسي" && it != s.standard && it != "--"
+                                } ?: snapshot.cellularTechLabel,
+                                color = signalAccent,
+                                showDot = false,
+                                isMono = true
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -208,31 +207,30 @@ fun FieldTestScreen(
                                 )
                                 Text(
                                     text = "${fieldTest.serviceStateLabel} • PLMN ${snapshot.mccMnc} • ${servingCell?.bandLabel ?: "--"}",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.labelMedium.tabularMono(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
 
+                            Spacer(modifier = Modifier.width(8.dp))
+
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
                                     text = snapshot.signalDbm?.let { "$it dBm" } ?: "-- dBm",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.headlineSmall.tabularMono().copy(fontWeight = FontWeight.Bold),
                                     color = signalAccent
                                 )
                                 Text(
                                     text = "PCI ${servingCell?.pciOrPsc ?: "--"} • ${servingCell?.bandwidthLabel ?: "--"}",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.tabularMono(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        NocHairlineDivider(verticalPadding = 10.dp)
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -242,6 +240,7 @@ fun FieldTestScreen(
                                 onClick = {
                                     frozenSnapshot = if (isFrozen) null else state.telemetry
                                 },
+                                shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .minimumInteractiveComponentSize()
@@ -254,15 +253,17 @@ fun FieldTestScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (isFrozen) "استئناف البث" else "تجميد القراءة", maxLines = 1)
+                                Text(if (isFrozen) s.fieldTestResumeBtn else s.fieldTestFreezeBtn, maxLines = 1)
                             }
 
                             OutlinedButton(
                                 onClick = {
                                     frozenSnapshot = null
                                     onRefreshNow()
-                                    onShowMessage("تم تحديث قراءات الاختبار الميداني")
+                                    onShowMessage(s.ftRefreshedMsg)
                                 },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .testTag("field_test_refresh_button"),
@@ -270,15 +271,17 @@ fun FieldTestScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = "تحديث",
+                                    contentDescription = s.refresh,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("تحديث", maxLines = 1)
+                                Text(s.refresh, maxLines = 1)
                             }
 
                             OutlinedButton(
                                 onClick = ::copyTechnicalSnapshot,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .testTag("field_test_copy_button"),
@@ -286,11 +289,11 @@ fun FieldTestScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.ContentCopy,
-                                    contentDescription = "نسخ التقرير",
+                                    contentDescription = s.fieldTestCopyBtn,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("نسخ", maxLines = 1)
+                                Text(s.copy, maxLines = 1)
                             }
                         }
                     }
@@ -301,48 +304,51 @@ fun FieldTestScreen(
         // Permission Prompt if Phone or Location missing
         if (!snapshot.hasPhonePermission || !snapshot.hasCoarseLocationPermission) {
             item {
-                Card(
+                NocHudCard(
                     shape = MaterialTheme.shapes.medium,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f))
+                    containerColor = telemetryColors.fair.copy(alpha = 0.12f),
+                    borderColor = telemetryColors.fair.copy(alpha = 0.45f)
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.Security,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "أذونات مطلوبة لبيانات الأبراج والنطاق الترددي",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "يتطلب نظام أندرويد إذن الهاتف والموقع التقريبي لقراءة معرف البرج (Cell ID / PCI)، التردد (ARFCN)، وعرض النطاق الترددي.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.Security,
+                            contentDescription = null,
+                            tint = telemetryColors.fair
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Button(
-                            onClick = {
-                                permissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.READ_PHONE_STATE,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
-                                    )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = s.ftPermsNeededTitle,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = s.ftPermsNeededDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = {
+                            permissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.READ_PHONE_STATE,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
                                 )
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .minimumInteractiveComponentSize()
-                                .testTag("field_test_grant_permissions_button")
-                        ) {
-                            Text("منح الأذونات وقراءة البرج")
-                        }
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = telemetryColors.fair,
+                            contentColor = MaterialTheme.colorScheme.onTertiary
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("field_test_grant_permissions_button")
+                    ) {
+                        Text(s.ftGrantPermsBtn)
                     }
                 }
             }
@@ -351,15 +357,15 @@ fun FieldTestScreen(
         // 2. Serving Cell Identity (Cell ID, eNodeB/NCI, PCI, TAC, ARFCN, TA)
         item {
             FieldTestSectionCard(
-                title = "معرّف البرج والخادوم المتصل (Serving Cell)",
+                title = s.fieldTestServingCellTitle,
                 icon = Icons.Rounded.CellTower
             ) {
                 if (servingCell == null) {
                     Text(
                         text = if (snapshot.hasCoarseLocationPermission) {
-                            "لم يُبلّغ المودم عن خلية نشطة حالياً (تأكد من تفعيل الشريحة وعدم تفعيل وضع الطيران)."
+                            s.ftServingNoCellPerm
                         } else {
-                            "امنح إذن الموقع التقريبي أعلاه لعرض Cell ID و PCI و TAC و ARFCN."
+                            s.ftServingNoCellNoPerm
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -371,7 +377,7 @@ fun FieldTestScreen(
                         else -> "eNodeB ID"
                     }
                     val sectorTitle = when (servingCell.technology) {
-                        "5G NR" -> "نوع الشبكة"
+                        "5G NR" -> s.ftNetworkTypeLabel
                         "3G WCDMA" -> "Local CID"
                         else -> "Sector / Cell"
                     }
@@ -383,11 +389,11 @@ fun FieldTestScreen(
 
                     FieldMetricGrid(
                         items = listOf(
-                            FieldMetricPair("معرف البرج (Cell ID)", servingCell.cellId, telemetryColors.excellent),
+                            FieldMetricPair(s.ftCellIdLabel, servingCell.cellId, telemetryColors.excellent),
                             FieldMetricPair(enbTitle, servingCell.enbOrGnbId, telemetryColors.good),
                             FieldMetricPair(sectorTitle, sectorValue, MaterialTheme.colorScheme.onSurface),
                             FieldMetricPair("PCI / PSC", servingCell.pciOrPsc, MaterialTheme.colorScheme.primary),
-                            FieldMetricPair("رمز المنطقة (TAC / LAC)", servingCell.tacOrLac, MaterialTheme.colorScheme.onSurface),
+                            FieldMetricPair(s.ftTacLacLabel, servingCell.tacOrLac, MaterialTheme.colorScheme.onSurface),
                             FieldMetricPair(
                                 servingCell.arfcnLabel,
                                 servingCell.arfcnNumber?.toString()
@@ -395,11 +401,11 @@ fun FieldTestScreen(
                                     ?: "--",
                                 telemetryColors.good
                             ),
-                            FieldMetricPair("النطاق الترددي (Band)", servingCell.bandLabel, telemetryColors.excellent),
+                            FieldMetricPair(s.ftBandLabel, servingCell.bandLabel, telemetryColors.excellent),
                             FieldMetricPair(
-                                "توقيت المسافة (TA)",
+                                s.ftTimingAdvanceLabel,
                                 if (servingCell.timingAdvance != null) {
-                                    "${servingCell.timingAdvance} (~${servingCell.estimatedDistanceMeters ?: "--"} م)"
+                                    "${servingCell.timingAdvance} (~${servingCell.estimatedDistanceMeters ?: "--"} ${s.metersUnit})"
                                 } else {
                                     "--"
                                 },
@@ -414,41 +420,41 @@ fun FieldTestScreen(
         // 3. Bandwidth, Carrier Aggregation & Link Capacity
         item {
             FieldTestSectionCard(
-                title = "عرض النطاق الترددي وتجميع الموجات (Bandwidth & CA)",
+                title = s.ftBwCaTitle,
                 icon = Icons.Rounded.SettingsInputAntenna
             ) {
                 val bwList = fieldTest.channelBandwidthsMhz
                 val caStatusText = when {
                     fieldTest.isCarrierAggregation && bwList.size > 1 ->
-                        "نشط (${bwList.size} موجات مجمّعة)"
+                        "${s.active} (${bwList.size} ${s.ftCaActiveWord})"
                     fieldTest.isCarrierAggregation ->
-                        "نشط (${fieldTest.overrideDisplayMode})"
+                        "${s.active} (${fieldTest.overrideDisplayMode})"
                     servingCell != null ->
-                        "موجة واحدة (Single Carrier)"
+                        s.ftSingleCarrier
                     else -> "--"
                 }
 
                 FieldMetricGrid(
                     items = listOf(
                         FieldMetricPair(
-                            "عرض القناة (Channel BW)",
+                            s.ftChannelBwLabel,
                             servingCell?.bandwidthLabel ?: "--",
                             telemetryColors.excellent
                         ),
                         FieldMetricPair(
-                            "إجمالي العرض الترددي",
+                            s.ftTotalBwLabel,
                             fieldTest.totalAggregateBandwidthMhz?.let { "$it MHz" }
                                 ?: servingCell?.bandwidthLabel
                                 ?: "--",
                             telemetryColors.good
                         ),
                         FieldMetricPair(
-                            "تجميع الموجات (CA)",
+                            s.ftCaLabel,
                             caStatusText,
                             if (fieldTest.isCarrierAggregation) telemetryColors.excellent else MaterialTheme.colorScheme.onSurface
                         ),
                         FieldMetricPair(
-                            "نمط الإرسال (Duplex)",
+                            s.ftDuplexModeLabel,
                             fieldTest.duplexModeLabel,
                             MaterialTheme.colorScheme.onSurface
                         )
@@ -458,7 +464,7 @@ fun FieldTestScreen(
                 if (bwList.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "الموجات المجمّعة (Component Carriers)",
+                        text = s.ftComponentCarriersTitle,
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -468,37 +474,21 @@ fun FieldTestScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         bwList.forEachIndexed { idx, mhz ->
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (idx == 0) {
-                                    telemetryColors.excellent.copy(alpha = 0.14f)
-                                } else {
-                                    telemetryColors.good.copy(alpha = 0.14f)
-                                },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (idx == 0) telemetryColors.excellent.copy(alpha = 0.45f)
-                                    else telemetryColors.good.copy(alpha = 0.45f)
-                                )
-                            ) {
-                                Text(
-                                    text = "${if (idx == 0) "PCC" else "SCC$idx"}: $mhz MHz",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = if (idx == 0) telemetryColors.excellent else telemetryColors.good,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
+                            val ccAccent = if (idx == 0) telemetryColors.excellent else telemetryColors.good
+                            NocStatusPill(
+                                text = "${if (idx == 0) "PCC" else "SCC$idx"}: $mhz MHz",
+                                color = ccAccent,
+                                showDot = false,
+                                isMono = true
+                            )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Spacer(modifier = Modifier.height(8.dp))
+                NocHairlineDivider(verticalPadding = 10.dp)
 
                 TelemetryKeyValueRow(
-                    label = "سعة الرابط التقديرية (تنزيل / رفع)",
+                    label = s.ftEstLinkCapLabel,
                     value = String.format(
                         Locale.US,
                         "↓ %.1f / ↑ %.1f Mbps",
@@ -508,12 +498,12 @@ fun FieldTestScreen(
                     valueColor = telemetryColors.download
                 )
                 TelemetryKeyValueRow(
-                    label = "السرعة الحية الفعلية (RX / TX)",
+                    label = s.ftLiveThroughputLabel,
                     value = "↓ ${formatThroughput(snapshot.downloadSpeedBps, useMbps)}  |  ↑ ${formatThroughput(snapshot.uploadSpeedBps, useMbps)}",
                     valueColor = telemetryColors.upload
                 )
                 TelemetryKeyValueRow(
-                    label = "القناة الخادمة (ServiceState Ch)",
+                    label = s.ftServingChannelLabel,
                     value = fieldTest.servingChannelNumber?.toString() ?: "--"
                 )
             }
@@ -528,11 +518,11 @@ fun FieldTestScreen(
             val cqi = servingCell?.cqi ?: snapshot.cqi
 
             FieldTestSectionCard(
-                title = "مقاييس جودة الإشارة الراديوية (RF Metrics)",
+                title = s.ftRfMetricsTitle,
                 icon = Icons.Rounded.GraphicEq
             ) {
                 RfSignalBarRow(
-                    label = "RSRP (قدرة الإشارة المرجعية)",
+                    label = s.ftRsrpDescLabel,
                     valueText = rsrp?.let { "$it dBm" } ?: "--",
                     fraction = rsrp?.let { ((it + 135f) / 65f).coerceIn(0.05f, 1f) } ?: 0f,
                     color = when {
@@ -546,7 +536,7 @@ fun FieldTestScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 RfSignalBarRow(
-                    label = "RSRQ (جودة الإشارة المرجعية)",
+                    label = s.ftRsrqDescLabel,
                     valueText = rsrq?.let { "$it dB" } ?: "--",
                     fraction = rsrq?.let { ((it + 22f) / 19f).coerceIn(0.05f, 1f) } ?: 0f,
                     color = when {
@@ -560,7 +550,7 @@ fun FieldTestScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 RfSignalBarRow(
-                    label = "SINR / SNR (نسبة الإشارة إلى الضجيج)",
+                    label = s.ftSinrDescLabel,
                     valueText = sinr?.let { "$it dB" } ?: "--",
                     fraction = sinr?.let { ((it + 10f) / 38f).coerceIn(0.05f, 1f) } ?: 0f,
                     color = when {
@@ -578,12 +568,12 @@ fun FieldTestScreen(
                         FieldMetricPair("RSSI", rssi?.let { "$it dBm" } ?: "--", MaterialTheme.colorScheme.onSurface),
                         FieldMetricPair("ASU / CQI", "${snapshot.signalAsu ?: "--"} / ${cqi ?: "--"}", telemetryColors.good),
                         FieldMetricPair(
-                            "نطاق التذبذب (60ث)",
+                            s.ftSwingRange60sLabel,
                             "${snapshot.signalMinDbm ?: "--"} .. ${snapshot.signalMaxDbm ?: "--"} dBm",
                             MaterialTheme.colorScheme.onSurface
                         ),
                         FieldMetricPair(
-                            "الاستقرار والمصدر",
+                            s.ftStabilitySourceLabel,
                             "${snapshot.signalStabilityPercent}% • ${snapshot.signalSourceLabel.substringBefore(" ")}",
                             telemetryColors.excellent
                         )
@@ -595,37 +585,35 @@ fun FieldTestScreen(
         // 5. Carrier, PLMN, SIM & Transport Details
         item {
             FieldTestSectionCard(
-                title = "معلومات الناقل والشريحة والاتصال (Carrier & SIM)",
+                title = s.ftCarrierSimTitle,
                 icon = Icons.Rounded.SimCard
             ) {
-                TelemetryKeyValueRow("مشغل الشبكة (Carrier)", snapshot.carrierName, isMonoValue = false)
-                TelemetryKeyValueRow("معرّف المشغل (Carrier ID)", "${fieldTest.simCarrierIdName} (${fieldTest.simCarrierId ?: "--"})")
-                TelemetryKeyValueRow("MCC / MNC للشبكة", "${fieldTest.networkMcc} / ${fieldTest.networkMnc} (${snapshot.countryIso})")
-                TelemetryKeyValueRow("مشغل الشريحة (SIM)", "${snapshot.simOperatorName} • ${fieldTest.simMccMnc} (${fieldTest.simCountryIso})", isMonoValue = false)
-                TelemetryKeyValueRow("حالة الشريحة (SIM State)", fieldTest.simStateLabel, isMonoValue = false)
-                TelemetryKeyValueRow("حالة الخدمة (ServiceState)", fieldTest.serviceStateLabel, valueColor = telemetryColors.excellent, isMonoValue = false)
-                TelemetryKeyValueRow("تقنية البيانات / الصوت", "${fieldTest.dataNetworkTypeLabel}  |  ${fieldTest.voiceNetworkTypeLabel}")
-                TelemetryKeyValueRow("حالة ونشاط البيانات", "${fieldTest.dataStateLabel} • ${fieldTest.dataActivityLabel}", isMonoValue = false)
+                TelemetryKeyValueRow(s.carrierLabel, snapshot.carrierName, isMonoValue = false)
+                TelemetryKeyValueRow(s.ftCarrierIdLabel, "${fieldTest.simCarrierIdName} (${fieldTest.simCarrierId ?: "--"})")
+                TelemetryKeyValueRow(s.ftNetworkPlmnLabel, "${fieldTest.networkMcc} / ${fieldTest.networkMnc} (${snapshot.countryIso})")
+                TelemetryKeyValueRow(s.simOperatorLabel, "${snapshot.simOperatorName} • ${fieldTest.simMccMnc} (${fieldTest.simCountryIso})", isMonoValue = false)
+                TelemetryKeyValueRow(s.ftSimStateLabel, fieldTest.simStateLabel, isMonoValue = false)
+                TelemetryKeyValueRow(s.ftServiceStateLabel, fieldTest.serviceStateLabel, valueColor = telemetryColors.excellent, isMonoValue = false)
+                TelemetryKeyValueRow(s.ftDataVoiceTechLabel, "${fieldTest.dataNetworkTypeLabel}  |  ${fieldTest.voiceNetworkTypeLabel}")
+                TelemetryKeyValueRow(s.ftDataActivityLabel, "${fieldTest.dataStateLabel} • ${fieldTest.dataActivityLabel}", isMonoValue = false)
                 TelemetryKeyValueRow(
-                    "الناقل النشط والواجهة",
-                    "${snapshot.activeTransport.arabicLabel} (${snapshot.interfaceName})",
+                    s.ftActiveTransportLabel,
+                    "${snapshot.activeTransport.localizedLabel(s)} (${snapshot.interfaceName})",
                     valueColor = if (snapshot.activeTransport == TransportType.CELLULAR) telemetryColors.excellent else telemetryColors.good,
                     isMonoValue = false
                 )
                 TelemetryKeyValueRow(
-                    "التجوال (Roaming)",
-                    if (snapshot.isRoaming) "نشط" else "غير نشط",
+                    s.roamingLabel,
+                    if (snapshot.isRoaming) s.active else s.inactive,
                     valueColor = if (snapshot.isRoaming) telemetryColors.fair else MaterialTheme.colorScheme.onSurface,
                     isMonoValue = false
                 )
                 if (snapshot.subscriptions.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Spacer(modifier = Modifier.height(6.dp))
+                    NocHairlineDivider(verticalPadding = 8.dp)
                     snapshot.subscriptions.forEach { sim ->
                         TelemetryKeyValueRow(
-                            label = "شريحة SIM ${sim.slotIndex} (${sim.carrierName})",
-                            value = if (sim.isDefaultData) "${sim.displayName} • افتراضية" else sim.displayName,
+                            label = "${s.ftSimSlotPrefix} ${sim.slotIndex} (${sim.carrierName})",
+                            value = if (sim.isDefaultData) "${sim.displayName} • ${s.ftDefaultSimSuffix}" else sim.displayName,
                             valueColor = if (sim.isDefaultData) telemetryColors.excellent else MaterialTheme.colorScheme.onSurface,
                             isMonoValue = false
                         )
@@ -637,28 +625,27 @@ fun FieldTestScreen(
         // 6. Neighboring Cells Matrix
         item {
             FieldTestSectionCard(
-                title = "الأبراج والخلايا المجاورة (${fieldTest.neighborCells.size})",
+                title = "${s.fieldTestNeighborCellsTitle} (${fieldTest.neighborCells.size})",
                 icon = Icons.Rounded.Speed
             ) {
                 if (fieldTest.neighborCells.isEmpty()) {
                     Text(
                         text = if (snapshot.hasCoarseLocationPermission) {
-                            "لم يكتشف المودم خلايا مجاورة إضافية في هذه اللحظة."
+                            s.ftNeighborsEmptyPerm
                         } else {
-                            "يتطلب عرض قائمة الخلايا المجاورة إذن الموقع التقريبي."
+                            s.ftNeighborsEmptyNoPerm
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    fieldTest.neighborCells.forEachIndexed { idx, cell ->
-                        if (idx > 0) {
-                            Spacer(modifier = Modifier.height(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        fieldTest.neighborCells.forEach { cell ->
+                            NeighborCellCard(
+                                cell = cell,
+                                servingDbm = servingCell?.dbm ?: snapshot.signalDbm
+                            )
                         }
-                        NeighborCellCard(
-                            cell = cell,
-                            servingDbm = servingCell?.dbm ?: snapshot.signalDbm
-                        )
                     }
                 }
             }
@@ -681,31 +668,12 @@ private fun FieldMetricGrid(items: List<FieldMetricPair>) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 pair.forEach { metric ->
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
-                            Text(
-                                text = metric.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = metric.value,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = metric.valueColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                    NocKpiTile(
+                        label = metric.label,
+                        value = metric.value,
+                        valueColor = metric.valueColor,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
                 if (pair.size == 1) {
                     Spacer(modifier = Modifier.weight(1f))
@@ -735,17 +703,16 @@ private fun RfSignalBarRow(
             )
             Text(
                 text = valueText,
-                fontFamily = JetBrainsMonoFontFamily,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelLarge.tabularMono().copy(fontWeight = FontWeight.Bold),
                 color = color
             )
         }
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(5.dp))
         LinearProgressIndicator(
             progress = { fraction },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(7.dp)
+                .height(6.dp)
                 .clip(RoundedCornerShape(50)),
             color = color,
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -772,8 +739,8 @@ private fun NeighborCellCard(
 
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+        color = telemetryColors.hudPanel,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
             modifier = Modifier
@@ -786,12 +753,12 @@ private fun NeighborCellCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f))
                     ) {
                         Text(
                             text = cell.technology,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.labelSmall.tabularMono().copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
@@ -799,8 +766,7 @@ private fun NeighborCellCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "PCI ${cell.pciOrPsc} • ${cell.bandLabel}",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.labelMedium.tabularMono().copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -809,8 +775,7 @@ private fun NeighborCellCard(
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = "${cell.arfcnLabel} ${cell.arfcnNumber ?: "--"} • TAC ${cell.tacOrLac} • CI ${cell.cellId}",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.tabularMono(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -822,16 +787,14 @@ private fun NeighborCellCard(
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = dbm?.let { "$it dBm" } ?: "--",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleSmall.tabularMono().copy(fontWeight = FontWeight.Bold),
                     color = cellColor
                 )
                 if (delta != null) {
                     val sign = if (delta > 0) "+" else ""
                     Text(
                         text = "${sign}$delta dB",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.tabularMono(),
                         color = if (delta >= 0) telemetryColors.excellent else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -846,32 +809,17 @@ private fun FieldTestSectionCard(
     icon: ImageVector,
     content: @Composable () -> Unit
 ) {
-    Card(
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    NocHudCard(
+        shape = MaterialTheme.shapes.large,
+        borderColor = MaterialTheme.colorScheme.outlineVariant
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            content()
-        }
+        NocSectionHeader(
+            title = title,
+            icon = icon,
+            iconTint = MaterialTheme.colorScheme.primary
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        content()
     }
 }
 

@@ -1,0 +1,42 @@
+<resources>
+    <string name="app_name">नेटवर्क कंट्रोल</string>
+    <string name="nav_control">नियंत्रण</string>
+    <string name="nav_quick_settings">त्वरित सेटिंग्स</string>
+    <string name="nav_telemetry">मॉनिटर</string>
+    <string name="nav_diagnostics">जाँच</string>
+    <string name="nav_settings">सेटिंग्स</string>
+    <string name="nav_prof_tools">प्रो टूल्स</string>
+
+    <string name="quick_settings_title">नेटवर्क त्वरित सेटिंग्स</string>
+    <string name="quick_settings_subtitle">मोबाइल नेटवर्क सेटिंग्स, डेटा उपयोग और रोमिंग तक सीधी पहुँच</string>
+
+    <string name="hero_subtitle">मोबाइल नेटवर्क कमांड और मॉनिटरिंग केंद्र</string>
+    <string name="status_connected">कनेक्टेड</string>
+    <string name="status_disconnected">डिस्कनेक्टेड</string>
+    <string name="status_limited">इंटरनेट उपलब्ध नहीं</string>
+
+    <string name="permission_banner_title">SIM और सिग्नल डेटा एक्सेस सक्षम करें</string>
+    <string name="permission_banner_desc">कैरियर नाम, नेटवर्क प्रकार (5G/4G) और सेल टावर ID सही ढंग से दिखाने के लिए फ़ोन और अनुमानित स्थान की अनुमति दें।</string>
+    <string name="permission_grant_btn">अनुमतियाँ दें</string>
+
+    <string name="control_deck_title">त्वरित नेटवर्क नियंत्रण उपकरण</string>
+    <string name="diagnostics_title">कनेक्शन गुणवत्ता और विलंबता जाँच</string>
+    <string name="settings_title">ऐप प्राथमिकताएँ और अनुमतियाँ</string>
+
+    <string name="cd_hero_banner">नेटवर्क मॉनिटर हीरो पृष्ठभूमि</string>
+    <string name="cd_signal_gauge">मोबाइल सिग्नल शक्ति गेज</string>
+    <string name="cd_live_chart">लाइव सिग्नल और गति चार्ट</string>
+    <string name="data_usage_monitor_title">डेटा उपयोग मॉनिटर</string>
+    <string name="data_usage_monitor_subtitle">ऐप डेटा खपत और मासिक कोटा सीमा का ग्राफ़िकल विश्लेषण</string>
+    <string name="cd_data_donut_chart">ऐप डेटा वितरण चार्ट</string>
+    <string name="cd_data_daily_chart">दैनिक डेटा खपत चार्ट</string>
+    <string name="widget_name">सिग्नल और गति</string>
+    <string name="widget_description">ऐप खोले बिना होम स्क्रीन पर लाइव सिग्नल शक्ति (dBm) और अंतिम स्पीड टेस्ट परिणाम दिखाता है।</string>
+    <string name="cd_widget_refresh">सिग्नल और स्पीड टेस्ट रिफ्रेश करें</string>
+    <string name="cd_widget_signal">सिग्नल शक्ति आइकन</string>
+    <string name="cd_widget_speed">स्पीड टेस्ट आइकन</string>
+    <string name="field_test_mode_title">फील्ड टेस्ट मोड</string>
+    <string name="field_test_mode_subtitle">टावर, बैंडविड्थ और कैरियर का रीयल-टाइम RF इंजीनियरिंग विवरण</string>
+    <string name="ai_analyst_title">AI नेटवर्क विश्लेषक</string>
+    <string name="ai_analyst_subtitle">नेटवर्क प्रदर्शन, सिग्नल गुणवत्ता और स्मार्ट सुझावों का त्वरित AI विश्लेषण</string>
+</resources>

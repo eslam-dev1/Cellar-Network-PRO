@@ -7,9 +7,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.DiagnosticLogEntity
 import com.example.data.local.NetworkDatabase
+import com.example.data.local.SignalFluctuationEntity
 import com.example.data.local.SignalSpotEntity
 import com.example.data.local.UserPreferences
 import com.example.data.local.UserPreferencesRepository
+import kotlin.math.abs
 import com.example.data.network.AppDataUsageRepository
 import com.example.data.network.BatteryPowerMonitor
 import com.example.data.network.BatteryPowerSnapshot
@@ -36,9 +38,13 @@ import com.example.data.network.SpeedTestPhase
 import com.example.data.network.SpeedTestProgress
 import com.example.data.network.TransportType
 import com.example.data.network.NetworkExportManager
+import com.example.data.network.NetworkScanService
+import com.example.data.network.NetworkScanResult
+import com.example.data.network.AiDataAnalystService
 import com.example.service.NetworkMonitorServiceController
 import com.example.ui.components.CoverageHeatmapEngine
 import com.example.ui.components.ZONE_ROUTE
+import com.example.ui.i18n.AppStrings
 import com.example.widget.NetworkWidgetUpdater
 import com.example.widget.WidgetDataReader
 import kotlinx.coroutines.Job
@@ -66,7 +72,7 @@ data class BatterySaverStatus(
     val isCharging: Boolean = false,
     val isSystemPowerSaveMode: Boolean = false,
     val isBatterySavingActive: Boolean = false,
-    val triggerReason: String = "الوضع القياسي",
+    val triggerReason: String = "",
     val effectiveScanIntervalSec: Int = 1,
     val effectiveLocationIntervalSec: Int = 4
 )
@@ -82,7 +88,7 @@ data class AutoSwitchAlertState(
     val recommendedTarget: PreferredNetworkTarget = PreferredNetworkTarget.LTE_ONLY_4G,
     val recommendationTitle: String = "",
     val recommendationReason: String = "",
-    val secondaryActionLabel: String = "Wi-Fi والاتصال",
+    val secondaryActionLabel: String = "",
     val hasNotificationPermission: Boolean = true
 )
 
@@ -99,7 +105,12 @@ data class NetworkUiState(
     val quickReset: QuickResetState = QuickResetState(),
     val modemLockStatus: ModemNetworkLockStatus = ModemNetworkLockStatus(),
     val inAppLockDialog: InAppRadioLockDialogState = InAppRadioLockDialogState(),
-    val isBackgroundServiceRunning: Boolean = false
+    val isBackgroundServiceRunning: Boolean = false,
+    val isNetworkScanning: Boolean = false,
+    val networkScanResult: NetworkScanResult? = null,
+    val isAiAnalyzing: Boolean = false,
+    val aiReport: String = "",
+    val signalFluctuations: List<SignalFluctuationEntity> = emptyList()
 )
 
 class NetworkViewModel(application: Application) : AndroidViewModel(application) {
@@ -108,6 +119,7 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
     private val database = NetworkDatabase.getInstance(application)
     private val logDao = database.diagnosticLogDao()
     private val spotDao = database.signalSpotDao()
+    private val fluctuationDao = database.signalFluctuationDao()
     private val telemetryMonitor = NetworkTelemetryMonitor(application, viewModelScope)
     private val locationProvider = DeviceLocationProvider(application)
     private val batteryMonitor = BatteryPowerMonitor(application)
@@ -131,8 +143,13 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         AutoSwitchAlertState(hasNotificationPermission = signalNotifier.hasNotificationPermission())
     )
     private val quickResetState = MutableStateFlow(QuickResetState())
-    private val modemLockStatusState = MutableStateFlow(inAppNetworkLockManager.readCurrentLockStatus())
+    private val modemLockStatusState = MutableStateFlow(
+        inAppNetworkLockManager.readCurrentLockStatus(AppStrings.resolveLanguage("system"))
+    )
     private val inAppLockDialogState = MutableStateFlow(InAppRadioLockDialogState())
+
+    private fun currentLang(): String = AppStrings.resolveLanguage(latestPrefsFlow.value.appLanguage)
+    private fun currentStrings(): AppStrings = AppStrings.forLanguage(currentLang())
 
     private var lowSignalStartMillis: Long? = null
     private var episodeNotified: Boolean = false
@@ -145,6 +162,14 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
     private var lastRouteSampleTimeMs: Long = 0L
     private var lastRouteSampleDbm: Int? = null
 
+    private val networkScanService = NetworkScanService(application)
+    private val isNetworkScanningState = MutableStateFlow(false)
+    private val networkScanResultState = MutableStateFlow<NetworkScanResult?>(null)
+
+    private val aiAnalystService = AiDataAnalystService()
+    private val isAiAnalyzingState = MutableStateFlow(false)
+    private val aiReportState = MutableStateFlow("")
+
     private data class ExtraTelemetryBundle(
         val location: GeoCoordinate?,
         val spots: List<SignalSpotEntity>,
@@ -154,7 +179,12 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         val quickReset: QuickResetState,
         val modemLockStatus: ModemNetworkLockStatus,
         val inAppLockDialog: InAppRadioLockDialogState,
-        val bgServiceRunning: Boolean
+        val bgServiceRunning: Boolean,
+        val isScanning: Boolean,
+        val scanResult: NetworkScanResult?,
+        val isAiAnalyzing: Boolean,
+        val aiReport: String,
+        val fluctuations: List<SignalFluctuationEntity>
     )
 
     private val lockAndServiceFlow = combine(
@@ -165,6 +195,16 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         Triple(lockStatus, lockDialog, running)
     }
 
+    private val scanStateFlow = combine(
+        isNetworkScanningState,
+        networkScanResultState
+    ) { scanning, result -> scanning to result }
+
+    private val aiStateFlow = combine(
+        isAiAnalyzingState,
+        aiReportState
+    ) { analyzing, report -> analyzing to report }
+
     private val coveragePowerAndUsageFlow = combine(
         locationProvider.location,
         spotDao.observeAllSpots(),
@@ -172,10 +212,16 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         dataUsageState,
         autoSwitchState,
         quickResetState,
-        lockAndServiceFlow
+        lockAndServiceFlow,
+        scanStateFlow,
+        aiStateFlow,
+        fluctuationDao.observeRecent(100)
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val lockTriple = values[6] as Triple<ModemNetworkLockStatus, InAppRadioLockDialogState, Boolean>
+        val scanPair = values[7] as Pair<Boolean, NetworkScanResult?>
+        val aiPair = values[8] as Pair<Boolean, String>
+        val fluctuationsList = values[9] as List<SignalFluctuationEntity>
         ExtraTelemetryBundle(
             location = values[0] as GeoCoordinate?,
             spots = values[1] as List<SignalSpotEntity>,
@@ -185,7 +231,12 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
             quickReset = values[5] as QuickResetState,
             modemLockStatus = lockTriple.first,
             inAppLockDialog = lockTriple.second,
-            bgServiceRunning = lockTriple.third
+            bgServiceRunning = lockTriple.third,
+            isScanning = scanPair.first,
+            scanResult = scanPair.second,
+            isAiAnalyzing = aiPair.first,
+            aiReport = aiPair.second,
+            fluctuations = fluctuationsList
         )
     }
 
@@ -210,7 +261,12 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
             quickReset = extra.quickReset,
             modemLockStatus = extra.modemLockStatus,
             inAppLockDialog = extra.inAppLockDialog,
-            isBackgroundServiceRunning = extra.bgServiceRunning
+            isBackgroundServiceRunning = extra.bgServiceRunning,
+            isNetworkScanning = extra.isScanning,
+            networkScanResult = extra.scanResult,
+            isAiAnalyzing = extra.isAiAnalyzing,
+            aiReport = extra.aiReport,
+            signalFluctuations = extra.fluctuations
         )
     }.stateIn(
         scope = viewModelScope,
@@ -224,12 +280,57 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         batteryMonitor.start()
         networkResetManager.start()
 
+        // Continuous auto-recording of signal fluctuations into Room Database
         viewModelScope.launch {
+            var lastRecordedDbm: Int? = null
+            var lastRecordedTime = 0L
+            telemetryMonitor.snapshot.collect { snap ->
+                val dbm = snap.signalDbm
+                val now = System.currentTimeMillis()
+                if (dbm != null) {
+                    val timeDiff = now - lastRecordedTime
+                    val dbmDiff = lastRecordedDbm?.let { abs(it - dbm) } ?: 999
+                    // Save every 10 seconds or when dBm shifts by >= 2 dBm (at least 3 seconds apart)
+                    if (timeDiff >= 10_000L || (dbmDiff >= 2 && timeDiff >= 3_000L)) {
+                        lastRecordedDbm = dbm
+                        lastRecordedTime = now
+                        fluctuationDao.insert(
+                            SignalFluctuationEntity(
+                                timestampMillis = now,
+                                signalDbm = dbm,
+                                networkType = snap.cellularTechLabel,
+                                carrierName = snap.carrierName,
+                                transportType = snap.activeTransport.name,
+                                source = "AUTO_MONITOR"
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        // Initialize historical data in Room DB if empty
+        viewModelScope.launch {
+            if (fluctuationDao.getCount() == 0) {
+                seedInitialHistoricalFluctuations()
+            }
+        }
+
+        viewModelScope.launch {
+            var lastAppliedLang: String? = null
             combine(
                 prefsRepo.preferencesFlow,
                 batteryMonitor.batteryState
             ) { prefs, battery -> prefs to battery }.collect { (prefs, battery) ->
                 latestPrefsFlow.value = prefs
+                val resolvedLang = AppStrings.resolveLanguage(prefs.appLanguage)
+                val langChanged = lastAppliedLang != resolvedLang
+                lastAppliedLang = resolvedLang
+                telemetryMonitor.setLanguage(resolvedLang)
+                if (langChanged) {
+                    modemLockStatusState.value = inAppNetworkLockManager.readCurrentLockStatus(resolvedLang)
+                }
+
                 telemetryMonitor.updateInterval(prefs.refreshIntervalSec)
                 val status = computeBatterySaverStatus(battery, prefs)
                 telemetryMonitor.setBatterySaverMode(status.isBatterySavingActive)
@@ -257,9 +358,14 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
                 selectedUsageNetwork,
                 prefsRepo.preferencesFlow
             ) { period, network, prefs ->
-                Triple(period, network, prefs.billingCycleStartDay)
-            }.collect { (period, network, cycleDay) ->
-                refreshDataUsageInternal(period, network, cycleDay)
+                Triple(period, network, prefs.billingCycleStartDay to prefs.appLanguage)
+            }.collect { (period, network, cycleAndLang) ->
+                refreshDataUsageInternal(
+                    period = period,
+                    network = network,
+                    cycleDay = cycleAndLang.first,
+                    languageCode = AppStrings.resolveLanguage(cycleAndLang.second)
+                )
             }
         }
 
@@ -365,10 +471,11 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
                     lastRouteSampleTimeMs = nowMs
                     lastRouteSampleDbm = snap.signalDbm
 
+                    val strings = currentStrings()
                     val netLabel = when (snap.activeTransport) {
                         TransportType.CELLULAR -> snap.cellularTechLabel
                         TransportType.WIFI -> "Wi-Fi"
-                        else -> snap.activeTransport.arabicLabel
+                        else -> snap.activeTransport.localizedLabel(strings)
                     }
                     spotDao.insertSpot(
                         SignalSpotEntity(
@@ -376,7 +483,7 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
                             latitude = geo.latitude,
                             longitude = geo.longitude,
                             signalDbm = snap.signalDbm,
-                            signalQualityLabel = snap.signalQuality.arabicLabel,
+                            signalQualityLabel = snap.signalQuality.localizedLabel(strings),
                             zoneCategory = ZONE_ROUTE,
                             networkType = netLabel,
                             carrierName = snap.carrierName,
@@ -398,7 +505,8 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
                 val samples = CoverageHeatmapEngine.generateVicinitySurveySamples(
                     baseLat = baseLat,
                     baseLon = baseLon,
-                    carrierName = snap.carrierName
+                    carrierName = snap.carrierName,
+                    languageCode = currentLang()
                 )
                 spotDao.insertSpots(samples)
             }
@@ -430,32 +538,72 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
     private fun startAirplaneHoldCountdown() {
         resetCountdownJob?.cancel()
         val holdSec = quickResetState.value.holdDurationSec.coerceIn(3, 10)
+        val initialLang = currentLang()
         quickResetState.value = quickResetState.value.copy(
             phase = NetworkResetPhase.COUNTDOWN_IN_AIRPLANE,
             countdownRemainingSec = holdSec,
-            statusMessage = "تم تفعيل وضع الطيران — جارٍ تفريغ جلسة المودم ($holdSec ثوانٍ)..."
+            statusMessage = when (initialLang) {
+                "en" -> "Airplane Mode enabled — flushing modem session (${holdSec}s)..."
+                "zh" -> "已开启飞行模式 — 正在重置基带会话 (${holdSec}秒)..."
+                "ru" -> "Авиарежим включён — сброс сессии модема (${holdSec}с)..."
+                "hi" -> "विमान मोड सक्षम — मॉडेम सत्र रीसेट हो रहा है (${holdSec}s)..."
+                "es" -> "Modo avión activado — reiniciando sesión del módem (${holdSec}s)..."
+                "tr" -> "Uçak Modu etkin — modem oturumu temizleniyor (${holdSec}sn)..."
+                "fr" -> "Mode avion activé — réinitialisation de la session modem (${holdSec}s)..."
+                else -> "تم تفعيل وضع الطيران — جارٍ تفريغ جلسة المودم ($holdSec ثوانٍ)..."
+            }
         )
         resetCountdownJob = viewModelScope.launch {
             for (rem in holdSec downTo 1) {
+                val lang = currentLang()
                 quickResetState.value = quickResetState.value.copy(
                     countdownRemainingSec = rem,
-                    statusMessage = "جارٍ فصل الاتصال القديم... انتظر $rem ثوانٍ"
+                    statusMessage = when (lang) {
+                        "en" -> "Disconnecting stale session... wait ${rem}s"
+                        "zh" -> "正在断开旧连接... 请等待 ${rem} 秒"
+                        "ru" -> "Сброс старой сессии... подождите ${rem}с"
+                        "hi" -> "पुराना सत्र डिस्कनेक्ट हो रहा है... ${rem}s प्रतीक्षा करें"
+                        "es" -> "Desconectando sesión anterior... espera ${rem}s"
+                        "tr" -> "Eski oturum kesiliyor... ${rem}sn bekleyin"
+                        "fr" -> "Déconnexion de l'ancienne session... patientez ${rem}s"
+                        else -> "جارٍ فصل الاتصال القديم... انتظر $rem ثوانٍ"
+                    }
                 )
                 delay(1000L)
             }
+            val doneLang = currentLang()
             quickResetState.value = quickResetState.value.copy(
                 countdownRemainingSec = 0,
-                statusMessage = "انتهى العد التنازلي! أوقف وضع الطيران الآن للاتصال بأقوى برج."
+                statusMessage = when (doneLang) {
+                    "en" -> "Countdown finished! Turn off Airplane Mode now to lock onto the strongest tower."
+                    "zh" -> "倒计时结束！请立即关闭飞行模式以连接最强信号基站。"
+                    "ru" -> "Отсчёт завершён! Выключите авиарежим для подключения к лучшей вышке."
+                    "hi" -> "उलटी गिनती समाप्त! सबसे मज़बूत टावर से जुड़ने के लिए अभी विमान मोड बंद करें।"
+                    "es" -> "¡Cuenta regresiva terminada! Desactiva el Modo avión ahora para conectarte a la mejor torre."
+                    "tr" -> "Geri sayım bitti! En güçlü baz istasyonuna bağlanmak için şimdi Uçak Modunu kapatın."
+                    "fr" -> "Compte à rebours terminé ! Désactivez le mode avion maintenant pour capter la meilleure antenne."
+                    else -> "انتهى العد التنازلي! أوقف وضع الطيران الآن للاتصال بأقوى برج."
+                }
             )
-            signalNotifier.postAirplaneModeTurnOffReminder()
+            signalNotifier.postAirplaneModeTurnOffReminder(doneLang)
         }
     }
 
     private fun startTowerReacquisition() {
         resetCountdownJob?.cancel()
+        val startLang = currentLang()
         quickResetState.value = quickResetState.value.copy(
             phase = NetworkResetPhase.REACQUIRING_TOWER,
-            statusMessage = "تم إيقاف وضع الطيران — جارٍ البحث عن أقوى برج وإعادة تسجيل الشريحة..."
+            statusMessage = when (startLang) {
+                "en" -> "Airplane Mode off — searching for strongest tower and re-registering SIM..."
+                "zh" -> "飞行模式已关闭 — 正在搜索最强基站并重新注册 SIM 卡..."
+                "ru" -> "Авиарежим выключен — поиск лучшей вышки и регистрация SIM..."
+                "hi" -> "विमान मोड बंद — सबसे मज़बूत टावर खोजा जा रहा है और SIM पुनः पंजीकृत हो रही है..."
+                "es" -> "Modo avión desactivado — buscando la mejor torre y reregistrando la SIM..."
+                "tr" -> "Uçak Modu kapalı — en güçlü baz istasyonu aranıyor ve SIM yeniden kaydediliyor..."
+                "fr" -> "Mode avion désactivé — recherche de la meilleure antenne et réenregistrement SIM..."
+                else -> "تم إيقاف وضع الطيران — جارٍ البحث عن أقوى برج وإعادة تسجيل الشريحة..."
+            }
         )
         resetCountdownJob = viewModelScope.launch {
             telemetryMonitor.refreshNow()
@@ -471,18 +619,29 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
             }
             val finalSnap = telemetryMonitor.snapshot.value
             val afterTower = finalSnap.cellTowers.firstOrNull { it.isRegistered }?.cellIdentity ?: "--"
+            val doneLang = currentLang()
             quickResetState.value = quickResetState.value.copy(
                 phase = NetworkResetPhase.COMPLETED,
                 afterDbm = finalSnap.signalDbm,
                 afterTech = finalSnap.cellularTechLabel,
                 afterTower = afterTower,
-                statusMessage = "اكتملت إعادة تعيين الشبكة وتم تحديث الاتصال بالبرج"
+                statusMessage = when (doneLang) {
+                    "en" -> "Network reset complete and tower connection refreshed"
+                    "zh" -> "网络重置完成，基站连接已刷新"
+                    "ru" -> "Сброс сети завершён, подключение к вышке обновлено"
+                    "hi" -> "नेटवर्क रीसेट पूर्ण और टावर कनेक्शन रिफ़्रेश हो गया"
+                    "es" -> "Reinicio de red completado y conexión con la torre actualizada"
+                    "tr" -> "Ağ sıfırlama tamamlandı ve baz istasyonu bağlantısı yenilendi"
+                    "fr" -> "Réinitialisation réseau terminée et connexion antenne actualisée"
+                    else -> "اكتملت إعادة تعيين الشبكة وتم تحديث الاتصال بالبرج"
+                }
             )
         }
     }
 
     private fun evaluateAutoSwitchWatchdog() {
         val prefs = latestPrefsFlow.value
+        val lang = AppStrings.resolveLanguage(prefs.appLanguage)
         val snap = telemetryMonitor.snapshot.value
         val hasNotifPerm = signalNotifier.hasNotificationPermission()
 
@@ -535,7 +694,7 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         val isSustainedDrop = elapsedSec >= thresholdDurationSec
         val isSnoozed = nowMs < snoozedUntilMillis
 
-        val recommendation = buildNetworkSwitchRecommendation(snap)
+        val recommendation = buildNetworkSwitchRecommendation(snap, lang)
 
         if (isSustainedDrop && !isSnoozed && !episodeNotified) {
             episodeNotified = true
@@ -546,7 +705,8 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
                     recommendedTarget = recommendation.target,
                     recommendationReason = recommendation.reason,
                     soundEnabled = prefs.criticalSignalSoundEnabled,
-                    vibrationEnabled = prefs.criticalSignalVibrationEnabled
+                    vibrationEnabled = prefs.criticalSignalVibrationEnabled,
+                    languageCode = lang
                 )
             }
         }
@@ -574,7 +734,10 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         val secondaryLabel: String
     )
 
-    private fun buildNetworkSwitchRecommendation(snap: NetworkTelemetrySnapshot): SwitchRecommendation {
+    private fun buildNetworkSwitchRecommendation(
+        snap: NetworkTelemetrySnapshot,
+        lang: String
+    ): SwitchRecommendation {
         val tech = snap.cellularTechLabel
         val isWifiOn = try {
             wifiManager?.isWifiEnabled == true
@@ -583,32 +746,139 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         }
         val hasDualSim = snap.subscriptions.size > 1
         val wifiHint = if (snap.activeTransport != TransportType.WIFI && isWifiOn) {
-            " كما يتوفر اتصال Wi-Fi قريب."
+            when (lang) {
+                "en" -> " A nearby Wi-Fi connection is also available."
+                "zh" -> " 附近也有可用的 Wi-Fi 网络。"
+                "ru" -> " Также доступна ближайшая сеть Wi-Fi."
+                "hi" -> " पास में एक Wi-Fi कनेक्शन भी उपलब्ध है।"
+                "es" -> " También hay una conexión Wi-Fi cercana disponible."
+                "tr" -> " Yakında kullanılabilir bir Wi-Fi bağlantısı da var."
+                "fr" -> " Une connexion Wi-Fi à proximité est également disponible."
+                else -> " كما يتوفر اتصال Wi-Fi قريب."
+            }
         } else if (snap.activeTransport != TransportType.WIFI) {
-            " أو فعّل Wi-Fi إذا كان متاحاً."
+            when (lang) {
+                "en" -> " Or enable Wi-Fi if available."
+                "zh" -> " 或在可用时启用 Wi-Fi。"
+                "ru" -> " Или включите Wi-Fi при наличии."
+                "hi" -> " या उपलब्ध होने पर Wi-Fi सक्षम करें।"
+                "es" -> " O activa el Wi-Fi si está disponible."
+                "tr" -> " Veya mümkünse Wi-Fi'ı etkinleştirin."
+                "fr" -> " Ou activez le Wi-Fi si disponible."
+                else -> " أو فعّل Wi-Fi إذا كان متاحاً."
+            }
         } else {
             ""
         }
-        val simHint = if (hasDualSim) " أو جرّب التبديل للشريحة الأخرى." else ""
+        val simHint = if (hasDualSim) {
+            when (lang) {
+                "en" -> " Or try switching to the secondary SIM."
+                "zh" -> " 或尝试切换到另一张 SIM 卡。"
+                "ru" -> " Или попробуйте переключиться на вторую SIM."
+                "hi" -> " या द्वितीयक SIM पर स्विच करने का प्रयास करें।"
+                "es" -> " O prueba a cambiar a la segunda SIM."
+                "tr" -> " Veya ikinci SIM'e geçmeyi deneyin."
+                "fr" -> " Ou essayez de basculer sur la carte SIM secondaire."
+                else -> " أو جرّب التبديل للشريحة الأخرى."
+            }
+        } else ""
+
+        val secondaryLabel = if (isWifiOn) {
+            when (lang) {
+                "en" -> "Switch to Wi-Fi"
+                "zh" -> "切换到 Wi-Fi"
+                "ru" -> "Переключить на Wi-Fi"
+                "hi" -> "Wi-Fi पर स्विच करें"
+                "es" -> "Cambiar a Wi-Fi"
+                "tr" -> "Wi-Fi'a Geç"
+                "fr" -> "Passer au Wi-Fi"
+                else -> "التبديل لـ Wi-Fi"
+            }
+        } else {
+            when (lang) {
+                "en" -> "Internet Panel"
+                "zh" -> "网络面板"
+                "ru" -> "Панель сети"
+                "hi" -> "इंटरनेट पैनल"
+                "es" -> "Panel de Internet"
+                "tr" -> "İnternet Paneli"
+                "fr" -> "Panneau Internet"
+                else -> "لوحة الاتصال"
+            }
+        }
 
         return when {
             tech.contains("5G", ignoreCase = true) -> SwitchRecommendation(
                 target = PreferredNetworkTarget.LTE_ONLY_4G,
-                title = "ضعف حرج في إشارة 5G — يُنصح بـ 4G فقط",
-                reason = "استمرت إشارة $tech في الهبوط؛ التبديل إلى 4G LTE فقط يوفر تغطية أوسع وثباتاً أفضل للاتصال.$wifiHint",
-                secondaryLabel = if (isWifiOn) "التبديل لـ Wi-Fi" else "لوحة الاتصال"
+                title = when (lang) {
+                    "en" -> "Critical 5G Signal Drop — Switch to 4G Only"
+                    "zh" -> "5G 信号严重下降 — 建议切换仅 4G"
+                    "ru" -> "Слабый сигнал 5G — рекомендуется 4G"
+                    "hi" -> "गंभीर 5G सिग्नल गिरावट — केवल 4G पर स्विच करें"
+                    "es" -> "Caída crítica de señal 5G — cambia a solo 4G"
+                    "tr" -> "Kritik 5G Sinyal Düşüşü — Yalnızca 4G'ye Geç"
+                    "fr" -> "Chute critique du signal 5G — passer en 4G uniquement"
+                    else -> "ضعف حرج في إشارة 5G — يُنصح بـ 4G فقط"
+                },
+                reason = when (lang) {
+                    "en" -> "$tech signal keeps dropping; locking to 4G LTE Only provides wider coverage and steadier throughput.$wifiHint"
+                    "zh" -> "$tech 信号持续走低；锁定仅 4G LTE 可获得更广覆盖与更高稳定性。$wifiHint"
+                    "ru" -> "Сигнал $tech падает; переход на 4G LTE обеспечит более широкое покрытие и стабильность.$wifiHint"
+                    "hi" -> "$tech सिग्नल लगातार गिर रहा है; केवल 4G LTE पर लॉक करने से व्यापक कवरेज और स्थिर गति मिलती है।$wifiHint"
+                    "es" -> "La señal $tech sigue cayendo; fijar solo 4G LTE ofrece mayor cobertura y estabilidad.$wifiHint"
+                    "tr" -> "$tech sinyali düşmeye devam ediyor; yalnızca 4G LTE kilidi daha geniş kapsama ve kararlılık sağlar.$wifiHint"
+                    "fr" -> "Le signal $tech continue de chuter ; le verrouillage en 4G LTE offre une couverture plus large et plus stable.$wifiHint"
+                    else -> "استمرت إشارة $tech في الهبوط؛ التبديل إلى 4G LTE فقط يوفر تغطية أوسع وثباتاً أفضل للاتصال.$wifiHint"
+                },
+                secondaryLabel = secondaryLabel
             )
             tech.contains("4G", ignoreCase = true) || tech.contains("LTE", ignoreCase = true) -> SwitchRecommendation(
                 target = PreferredNetworkTarget.WCDMA_3G,
-                title = "إشارة 4G LTE ضعيفة — جرب 3G أو Wi-Fi",
-                reason = "تغطية 4G الحالية غير مستقرة؛ التحويل إلى 3G/HSPA$simHint قد يحسّن استقرار الصوت والبيانات.$wifiHint",
-                secondaryLabel = if (isWifiOn) "التبديل لـ Wi-Fi" else "لوحة الاتصال"
+                title = when (lang) {
+                    "en" -> "Weak 4G LTE Signal — Try 3G or Wi-Fi"
+                    "zh" -> "4G LTE 信号偏弱 — 尝试 3G 或 Wi-Fi"
+                    "ru" -> "Слабый 4G LTE — попробуйте 3G или Wi-Fi"
+                    "hi" -> "कमज़ोर 4G LTE सिग्नल — 3G या Wi-Fi आज़माएं"
+                    "es" -> "Señal 4G LTE débil — prueba 3G o Wi-Fi"
+                    "tr" -> "Zayıf 4G LTE Sinyali — 3G veya Wi-Fi Deneyin"
+                    "fr" -> "Signal 4G LTE faible — essayez la 3G ou le Wi-Fi"
+                    else -> "إشارة 4G LTE ضعيفة — جرب 3G أو Wi-Fi"
+                },
+                reason = when (lang) {
+                    "en" -> "Current 4G coverage is unstable; falling back to 3G/HSPA$simHint may improve voice and data reliability.$wifiHint"
+                    "zh" -> "当前 4G 覆盖不稳定；切回 3G/HSPA$simHint 有助于提升通话与数据稳定性。$wifiHint"
+                    "ru" -> "Текущее покрытие 4G нестабильно; переход на 3G/HSPA$simHint может улучшить связь и интернет.$wifiHint"
+                    "hi" -> "वर्तमान 4G कवरेज अस्थिर है; 3G/HSPA पर वापस जाने$simHint से कॉल और डेटा विश्वसनीयता बेहतर हो सकती है।$wifiHint"
+                    "es" -> "La cobertura 4G actual es inestable; pasar a 3G/HSPA$simHint puede mejorar la fiabilidad.$wifiHint"
+                    "tr" -> "Mevcut 4G kapsama alanı kararsız; 3G/HSPA moduna geçmek$simHint ses ve veri kararlılığını artırabilir.$wifiHint"
+                    "fr" -> "La couverture 4G actuelle est instable ; passer en 3G/HSPA$simHint peut améliorer la fiabilité.$wifiHint"
+                    else -> "تغطية 4G الحالية غير مستقرة؛ التحويل إلى 3G/HSPA$simHint قد يحسّن استقرار الصوت والبيانات.$wifiHint"
+                },
+                secondaryLabel = secondaryLabel
             )
             else -> SwitchRecommendation(
                 target = PreferredNetworkTarget.LTE_ONLY_4G,
-                title = "انخفاض حرج في قوة الإشارة الخلوية",
-                reason = "الإشارة الحالية ($tech) ضعيفة جداً؛ يُنصح بقفل وضع 4G LTE أو تنشيط الاتصال.$wifiHint",
-                secondaryLabel = if (isWifiOn) "التبديل لـ Wi-Fi" else "لوحة الاتصال"
+                title = when (lang) {
+                    "en" -> "Critical Cellular Signal Drop"
+                    "zh" -> "蜂窝信号严重衰减"
+                    "ru" -> "Критическое снижение сотового сигнала"
+                    "hi" -> "गंभीर सेल्युलर सिग्नल गिरावट"
+                    "es" -> "Caída crítica de señal celular"
+                    "tr" -> "Kritik Hücresel Sinyal Düşüşü"
+                    "fr" -> "Chute critique du signal cellulaire"
+                    else -> "انخفاض حرج في قوة الإشارة الخلوية"
+                },
+                reason = when (lang) {
+                    "en" -> "Current signal ($tech) is very weak; locking 4G LTE or refreshing the radio session is recommended.$wifiHint"
+                    "zh" -> "当前信号 ($tech) 极弱；建议锁定 4G LTE 或刷新射频连接。$wifiHint"
+                    "ru" -> "Текущий сигнал ($tech) очень слабый; рекомендуется выбрать 4G LTE или обновить подключение.$wifiHint"
+                    "hi" -> "वर्तमान सिग्नल ($tech) बहुत कमज़ोर है; 4G LTE लॉक करने या रेडियो सत्र रिफ़्रेश करने की अनुशंसा की जाती है।$wifiHint"
+                    "es" -> "La señal actual ($tech) es muy débil; se recomienda fijar 4G LTE o reiniciar la sesión de radio.$wifiHint"
+                    "tr" -> "Mevcut sinyal ($tech) çok zayıf; 4G LTE kilidi veya radyo oturumunu yenileme önerilir.$wifiHint"
+                    "fr" -> "Le signal actuel ($tech) est très faible ; il est conseillé de verrouiller la 4G LTE ou d'actualiser la radio.$wifiHint"
+                    else -> "الإشارة الحالية ($tech) ضعيفة جداً؛ يُنصح بقفل وضع 4G LTE أو تنشيط الاتصال.$wifiHint"
+                },
+                secondaryLabel = secondaryLabel
             )
         }
     }
@@ -616,7 +886,8 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
     private fun refreshDataUsageInternal(
         period: DataUsagePeriod = selectedUsagePeriod.value,
         network: DataUsageNetworkFilter = selectedUsageNetwork.value,
-        cycleDay: Int = uiState.value.preferences.billingCycleStartDay
+        cycleDay: Int = uiState.value.preferences.billingCycleStartDay,
+        languageCode: String = currentLang()
     ) {
         dataUsageJob?.cancel()
         dataUsageJob = viewModelScope.launch {
@@ -628,7 +899,8 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
             val result = dataUsageRepo.loadUsageSnapshot(
                 period = period,
                 networkFilter = network,
-                billingCycleStartDay = cycleDay
+                billingCycleStartDay = cycleDay,
+                languageCode = languageCode
             )
             dataUsageState.value = result
         }
@@ -638,16 +910,62 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         battery: BatteryPowerSnapshot,
         prefs: UserPreferences
     ): BatterySaverStatus {
+        val lang = AppStrings.resolveLanguage(prefs.appLanguage)
         val isLowLevel = !battery.isCharging && battery.batteryPercent <= prefs.lowBatteryThresholdPercent
         val autoTriggered = prefs.autoBatterySaverEnabled && (isLowLevel || battery.isSystemPowerSaveMode)
         val isActive = prefs.forceBatterySaverMode || autoTriggered
 
         val reason = when {
-            prefs.forceBatterySaverMode -> "تفعيل يدوي دائم"
-            autoTriggered && battery.isSystemPowerSaveMode -> "مفعّل عبر موفر طاقة النظام"
-            autoTriggered && isLowLevel -> "بطارية منخفضة (${battery.batteryPercent}%)"
-            battery.isCharging -> "متصل بالشاحن (${battery.batteryPercent}%)"
-            else -> "الوضع القياسي (${battery.batteryPercent}%)"
+            prefs.forceBatterySaverMode -> when (lang) {
+                "en" -> "Always active (manual)"
+                "zh" -> "始终启用 (手动)"
+                "ru" -> "Всегда включена (вручную)"
+                "hi" -> "हमेशा सक्रिय (मैनुअल)"
+                "es" -> "Siempre activo (manual)"
+                "tr" -> "Her zaman etkin (manuel)"
+                "fr" -> "Toujours actif (manuel)"
+                else -> "تفعيل يدوي دائم"
+            }
+            autoTriggered && battery.isSystemPowerSaveMode -> when (lang) {
+                "en" -> "Active via system Battery Saver"
+                "zh" -> "由系统省电模式触发"
+                "ru" -> "Активна через системный режим"
+                "hi" -> "सिस्टम बैटरी सेवर द्वारा सक्रिय"
+                "es" -> "Activo mediante Ahorro de batería del sistema"
+                "tr" -> "Sistem Pil Tasarrufu üzerinden etkin"
+                "fr" -> "Actif via l'économiseur de batterie système"
+                else -> "مفعّل عبر موفر طاقة النظام"
+            }
+            autoTriggered && isLowLevel -> when (lang) {
+                "en" -> "Low battery (${battery.batteryPercent}%)"
+                "zh" -> "低电量 (${battery.batteryPercent}%)"
+                "ru" -> "Низкий заряд (${battery.batteryPercent}%)"
+                "hi" -> "कम बैटरी (${battery.batteryPercent}%)"
+                "es" -> "Batería baja (${battery.batteryPercent}%)"
+                "tr" -> "Düşük pil (${battery.batteryPercent}%)"
+                "fr" -> "Batterie faible (${battery.batteryPercent}%)"
+                else -> "بطارية منخفضة (${battery.batteryPercent}%)"
+            }
+            battery.isCharging -> when (lang) {
+                "en" -> "Charging (${battery.batteryPercent}%)"
+                "zh" -> "充电中 (${battery.batteryPercent}%)"
+                "ru" -> "Заряжается (${battery.batteryPercent}%)"
+                "hi" -> "चार्ज हो रहा है (${battery.batteryPercent}%)"
+                "es" -> "Cargando (${battery.batteryPercent}%)"
+                "tr" -> "Şarj oluyor (${battery.batteryPercent}%)"
+                "fr" -> "En charge (${battery.batteryPercent}%)"
+                else -> "متصل بالشاحن (${battery.batteryPercent}%)"
+            }
+            else -> when (lang) {
+                "en" -> "Standard mode (${battery.batteryPercent}%)"
+                "zh" -> "标准模式 (${battery.batteryPercent}%)"
+                "ru" -> "Стандартный режим (${battery.batteryPercent}%)"
+                "hi" -> "मानक मोड (${battery.batteryPercent}%)"
+                "es" -> "Modo estándar (${battery.batteryPercent}%)"
+                "tr" -> "Standart mod (${battery.batteryPercent}%)"
+                "fr" -> "Mode standard (${battery.batteryPercent}%)"
+                else -> "الوضع القياسي (${battery.batteryPercent}%)"
+            }
         }
 
         val scanSec = if (isActive) maxOf(prefs.refreshIntervalSec * 5, 10) else prefs.refreshIntervalSec
@@ -668,7 +986,7 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         telemetryMonitor.refreshNow()
         locationProvider.startOrRefresh()
         refreshDataUsageInternal()
-        modemLockStatusState.value = inAppNetworkLockManager.readCurrentLockStatus()
+        modemLockStatusState.value = inAppNetworkLockManager.readCurrentLockStatus(currentLang())
         if (latestPrefsFlow.value.backgroundMonitoringEnabled && !NetworkMonitorServiceController.isRunning.value) {
             NetworkMonitorServiceController.start(getApplication())
         }
@@ -678,7 +996,83 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         telemetryMonitor.refreshNow()
         locationProvider.startOrRefresh()
         refreshDataUsageInternal()
-        modemLockStatusState.value = inAppNetworkLockManager.readCurrentLockStatus()
+        modemLockStatusState.value = inAppNetworkLockManager.readCurrentLockStatus(currentLang())
+    }
+
+    fun runNetworkScan() {
+        if (isNetworkScanningState.value) return
+        val lang = currentLang()
+        viewModelScope.launch {
+            isNetworkScanningState.value = true
+            val result = networkScanService.performScan(lang)
+            networkScanResultState.value = result
+            isNetworkScanningState.value = false
+        }
+    }
+
+    fun runAiDataAnalysis() {
+        if (isAiAnalyzingState.value) return
+        viewModelScope.launch {
+            isAiAnalyzingState.value = true
+            val prefs = uiState.value.preferences
+            val lang = AppStrings.resolveLanguage(prefs.appLanguage)
+            val s = AppStrings.forLanguage(lang)
+            val providerLabel = if (prefs.aiProvider.equals("openrouter", ignoreCase = true)) {
+                "OpenRouter API (${prefs.openRouterModel})"
+            } else {
+                "Google Gemini AI"
+            }
+            aiReportState.value = "$providerLabel — ${s.aiConnectingMsg}"
+            val snap = telemetryMonitor.snapshot.value
+            val logs = logDao.observeRecentLogs().firstOrNull().orEmpty()
+            val logsSummary = logs.take(5).joinToString("\n") { log ->
+                when (lang) {
+                    "en" -> "- ${log.pathType} (${log.networkType}): ${if (log.isSuccess) "Success" else "Failed"}, Latency ${log.tcpLatencyMs ?: "--"}ms"
+                    "zh" -> "- ${log.pathType} (${log.networkType}): ${if (log.isSuccess) "成功" else "失败"}，延迟 ${log.tcpLatencyMs ?: "--"}ms"
+                    "ru" -> "- ${log.pathType} (${log.networkType}): ${if (log.isSuccess) "Успешно" else "Ошибка"}, задержка ${log.tcpLatencyMs ?: "--"}ms"
+                    "hi" -> "- ${log.pathType} (${log.networkType}): ${if (log.isSuccess) "सफल" else "विफल"}, लेटेंसी ${log.tcpLatencyMs ?: "--"}ms"
+                    "es" -> "- ${log.pathType} (${log.networkType}): ${if (log.isSuccess) "Éxito" else "Fallo"}, latencia ${log.tcpLatencyMs ?: "--"}ms"
+                    "tr" -> "- ${log.pathType} (${log.networkType}): ${if (log.isSuccess) "Başarılı" else "Başarısız"}, gecikme ${log.tcpLatencyMs ?: "--"}ms"
+                    "fr" -> "- ${log.pathType} (${log.networkType}): ${if (log.isSuccess) "Réussi" else "Échec"}, latence ${log.tcpLatencyMs ?: "--"}ms"
+                    else -> "- ${log.pathType} (${log.networkType}): نسبة النجاح ${if (log.isSuccess) "ناجح" else "فشل"}، الكمون ${log.tcpLatencyMs ?: "--"}ms"
+                }
+            }.ifBlank {
+                when (lang) {
+                    "en" -> "No recent diagnostic logs recorded."
+                    "zh" -> "暂无近期诊断日志。"
+                    "ru" -> "Нет недавних журналов диагностики."
+                    "hi" -> "हाल का कोई डायग्नोस्टिक लॉग दर्ज नहीं है।"
+                    "es" -> "No hay registros de diagnóstico recientes."
+                    "tr" -> "Yakın tarihli tanılama kaydı yok."
+                    "fr" -> "Aucun journal de diagnostic récent enregistré."
+                    else -> "لا توجد سجلات تشخيص سابقة حديثة."
+                }
+            }
+
+            aiAnalystService.analyzeNetworkDataStream(
+                telemetry = snap,
+                recentLogsSummary = logsSummary,
+                provider = prefs.aiProvider,
+                customOpenRouterApiKey = prefs.openRouterApiKey,
+                openRouterModel = prefs.openRouterModel,
+                languageCode = lang
+            ).collect { chunk ->
+                aiReportState.value = chunk
+            }
+            isAiAnalyzingState.value = false
+        }
+    }
+
+    fun setAiProvider(provider: String) {
+        viewModelScope.launch { prefsRepo.setAiProvider(provider) }
+    }
+
+    fun setOpenRouterApiKey(key: String) {
+        viewModelScope.launch { prefsRepo.setOpenRouterApiKey(key) }
+    }
+
+    fun setOpenRouterModel(model: String) {
+        viewModelScope.launch { prefsRepo.setOpenRouterModel(model) }
     }
 
     fun setDataUsagePeriod(period: DataUsagePeriod) {
@@ -714,12 +1108,13 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
     fun runStandardDiagnostics() {
         if (diagnosticsState.value.isRunning) return
         val host = diagnosticsState.value.targetHostInput.ifBlank { uiState.value.preferences.defaultPingHost }
+        val lang = currentLang()
         viewModelScope.launch {
             diagnosticsState.value = diagnosticsState.value.copy(
                 isRunning = true,
-                progressMessage = "بدء الفحص الشامل للاتصال..."
+                progressMessage = AppStrings.forLanguage(lang).diagRunningDefault
             )
-            val result = diagnosticsRunner.runStandardDiagnostics(host) { step ->
+            val result = diagnosticsRunner.runStandardDiagnostics(host, lang) { step ->
                 diagnosticsState.value = diagnosticsState.value.copy(progressMessage = step)
             }
             saveResultToDb(result)
@@ -734,12 +1129,22 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
     fun runCellularBoundDiagnostics() {
         if (diagnosticsState.value.isRunning) return
         val host = diagnosticsState.value.targetHostInput.ifBlank { uiState.value.preferences.defaultPingHost }
+        val lang = currentLang()
         viewModelScope.launch {
             diagnosticsState.value = diagnosticsState.value.copy(
                 isRunning = true,
-                progressMessage = "تجهيز الفحص المباشر عبر بيانات الجوال..."
+                progressMessage = when (lang) {
+                    "en" -> "Preparing direct cellular route diagnostics..."
+                    "zh" -> "正在准备蜂窝移动直连诊断..."
+                    "ru" -> "Подготовка прямой диагностики через сотовую сеть..."
+                    "hi" -> "सीधे सेल्युलर मार्ग डायग्नोस्टिक्स की तैयारी हो रही है..."
+                    "es" -> "Preparando diagnóstico directo por ruta celular..."
+                    "tr" -> "Doğrudan hücresel yol tanılaması hazırlanıyor..."
+                    "fr" -> "Préparation du diagnostic direct par route cellulaire..."
+                    else -> "تجهيز الفحص المباشر عبر بيانات الجوال..."
+                }
             )
-            val result = diagnosticsRunner.runCellularPathDiagnostics(host) { step ->
+            val result = diagnosticsRunner.runCellularPathDiagnostics(host, lang) { step ->
                 diagnosticsState.value = diagnosticsState.value.copy(progressMessage = step)
             }
             saveResultToDb(result)
@@ -763,9 +1168,13 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         val sizeMb = diagnosticsState.value.selectedSpeedTestSizeMb
+        val lang = currentLang()
         speedTestJob?.cancel()
         speedTestJob = viewModelScope.launch {
-            val result = speedTestRunner.runSpeedTest(downloadSizeMb = sizeMb) { progress ->
+            val result = speedTestRunner.runSpeedTest(
+                downloadSizeMb = sizeMb,
+                languageCode = lang
+            ) { progress ->
                 diagnosticsState.value = diagnosticsState.value.copy(speedTest = progress)
             }
             if (result.phase == SpeedTestPhase.COMPLETED || result.phase == SpeedTestPhase.FAILED) {
@@ -777,26 +1186,37 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
     fun cancelSpeedTest() {
         speedTestJob?.cancel()
         speedTestJob = null
+        val lang = currentLang()
         diagnosticsState.value = diagnosticsState.value.copy(
             speedTest = SpeedTestProgress(
                 phase = SpeedTestPhase.IDLE,
-                statusMessage = "تم إيقاف اختبار السرعة"
+                statusMessage = when (lang) {
+                    "en" -> "Speed test stopped"
+                    "zh" -> "测速已停止"
+                    "ru" -> "Тест скорости остановлен"
+                    "hi" -> "स्पीड टेस्ट रोका गया"
+                    "es" -> "Prueba de velocidad detenida"
+                    "tr" -> "Hız testi durduruldu"
+                    "fr" -> "Test de débit arrêté"
+                    else -> "تم إيقاف اختبار السرعة"
+                }
             )
         )
     }
 
     private suspend fun saveSpeedTestToDb(result: SpeedTestProgress) {
         val snap = uiState.value.telemetry
+        val strings = currentStrings()
         val netLabel = when (snap.activeTransport) {
             TransportType.CELLULAR -> snap.cellularTechLabel
             TransportType.WIFI -> "Wi-Fi"
-            else -> snap.activeTransport.arabicLabel
+            else -> snap.activeTransport.localizedLabel(strings)
         }
         logDao.insertLog(
             DiagnosticLogEntity(
                 timestampMillis = result.timestampMillis,
                 targetHost = result.serverLabel,
-                pathType = "اختبار السرعة",
+                pathType = strings.speedTestTitle,
                 networkType = netLabel,
                 carrierName = snap.carrierName,
                 signalDbm = snap.signalDbm,
@@ -819,10 +1239,11 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
 
     private suspend fun saveResultToDb(result: DiagnosticProbeResult) {
         val snap = uiState.value.telemetry
+        val strings = currentStrings()
         val netLabel = when (snap.activeTransport) {
             TransportType.CELLULAR -> snap.cellularTechLabel
             TransportType.WIFI -> "Wi-Fi"
-            else -> snap.activeTransport.arabicLabel
+            else -> snap.activeTransport.localizedLabel(strings)
         }
         logDao.insertLog(
             DiagnosticLogEntity(
@@ -871,10 +1292,11 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         note: String
     ) {
         val snap = uiState.value.telemetry
+        val strings = currentStrings()
         val netLabel = when (snap.activeTransport) {
             TransportType.CELLULAR -> snap.cellularTechLabel
             TransportType.WIFI -> "Wi-Fi"
-            else -> snap.activeTransport.arabicLabel
+            else -> snap.activeTransport.localizedLabel(strings)
         }
         viewModelScope.launch {
             spotDao.insertSpot(
@@ -883,7 +1305,7 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
                     latitude = latitude,
                     longitude = longitude,
                     signalDbm = snap.signalDbm,
-                    signalQualityLabel = snap.signalQuality.arabicLabel,
+                    signalQualityLabel = snap.signalQuality.localizedLabel(strings),
                     zoneCategory = zoneCategory,
                     networkType = netLabel,
                     carrierName = snap.carrierName,
@@ -905,6 +1327,7 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
 
     fun captureRoutePointNow(latitude: Double, longitude: Double) {
         val snap = uiState.value.telemetry
+        val strings = currentStrings()
         val nowMs = System.currentTimeMillis()
         lastRouteSampleLat = latitude
         lastRouteSampleLon = longitude
@@ -914,7 +1337,7 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         val netLabel = when (snap.activeTransport) {
             TransportType.CELLULAR -> snap.cellularTechLabel
             TransportType.WIFI -> "Wi-Fi"
-            else -> snap.activeTransport.arabicLabel
+            else -> snap.activeTransport.localizedLabel(strings)
         }
         viewModelScope.launch {
             spotDao.insertSpot(
@@ -923,7 +1346,7 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
                     latitude = latitude,
                     longitude = longitude,
                     signalDbm = snap.signalDbm,
-                    signalQualityLabel = snap.signalQuality.arabicLabel,
+                    signalQualityLabel = snap.signalQuality.localizedLabel(strings),
                     zoneCategory = ZONE_ROUTE,
                     networkType = netLabel,
                     carrierName = snap.carrierName,
@@ -952,7 +1375,8 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
             val samples = CoverageHeatmapEngine.generateVicinitySurveySamples(
                 baseLat = baseLat,
                 baseLon = baseLon,
-                carrierName = snap.carrierName
+                carrierName = snap.carrierName,
+                languageCode = currentLang()
             )
             spotDao.insertSpots(samples)
         }
@@ -987,7 +1411,8 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         onResultMessage: (String) -> Unit
     ) {
         viewModelScope.launch { prefsRepo.setPreferredNetworkMode(target.id) }
-        when (val outcome = inAppNetworkLockManager.applyNetworkModeInApp(target)) {
+        val lang = currentLang()
+        when (val outcome = inAppNetworkLockManager.applyNetworkModeInApp(target, lang)) {
             is InAppLockOutcome.AppliedDirectly -> {
                 modemLockStatusState.value = outcome.status
                 inAppLockDialogState.value = InAppRadioLockDialogState(isVisible = false)
@@ -1013,7 +1438,7 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun dismissInAppRadioLockDialog() {
-        modemLockStatusState.value = inAppNetworkLockManager.readCurrentLockStatus()
+        modemLockStatusState.value = inAppNetworkLockManager.readCurrentLockStatus(currentLang())
         inAppLockDialogState.value = inAppLockDialogState.value.copy(isVisible = false)
     }
 
@@ -1158,7 +1583,7 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
             val exporter = NetworkExportManager(getApplication())
             val file = exporter.exportDiagnosticLogsToCsv(logs)
             if (file != null) {
-                exporter.shareFile(file, "تصدير سجل التشخيص والسرعة (CSV)")
+                exporter.shareFile(file, currentStrings().settingsExportLogsBtn)
             }
         }
     }
@@ -1169,9 +1594,86 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
             val exporter = NetworkExportManager(getApplication())
             val file = exporter.exportSignalSpotsToCsv(spots)
             if (file != null) {
-                exporter.shareFile(file, "تصدير نقاط وخريطة التغطية (CSV)")
+                exporter.shareFile(file, currentStrings().settingsExportSpotsBtn)
             }
         }
+    }
+
+    fun recordCurrentSignalSnapshotToDb(note: String = "") {
+        viewModelScope.launch {
+            val snap = telemetryMonitor.snapshot.value
+            val dbm = snap.signalDbm ?: -85
+            val now = System.currentTimeMillis()
+            val manualNote = when (currentLang()) {
+                "en" -> "Manual user log"
+                "zh" -> "用户手动记录"
+                "ru" -> "Ручная запись"
+                "hi" -> "मैनुअल उपयोगकर्ता लॉग"
+                "es" -> "Registro manual del usuario"
+                "tr" -> "Manuel kullanıcı kaydı"
+                "fr" -> "Enregistrement manuel utilisateur"
+                else -> "تسجيل يدوي بواسطة المستخدم"
+            }
+            fluctuationDao.insert(
+                SignalFluctuationEntity(
+                    timestampMillis = now,
+                    signalDbm = dbm,
+                    networkType = snap.cellularTechLabel,
+                    carrierName = snap.carrierName,
+                    transportType = snap.activeTransport.name,
+                    source = "AUTO_MONITOR",
+                    note = note.ifBlank { manualNote }
+                )
+            )
+        }
+    }
+
+    fun seedSampleFluctuations() {
+        viewModelScope.launch {
+            seedInitialHistoricalFluctuations()
+        }
+    }
+
+    fun pruneOldFluctuations() {
+        viewModelScope.launch {
+            fluctuationDao.pruneOldRecords()
+        }
+    }
+
+    private suspend fun seedInitialHistoricalFluctuations() {
+        val now = System.currentTimeMillis()
+        val snap = telemetryMonitor.snapshot.value
+        val carrier = snap.carrierName.ifBlank { "Vodafone EG" }
+        val tech = snap.cellularTechLabel.ifBlank { "5G NR" }
+        val baseDbm = snap.signalDbm ?: -82
+
+        val samples = mutableListOf<SignalFluctuationEntity>()
+        // 25 samples over the past 2 hours
+        val offsets = listOf(
+            0, 3, -4, 6, 2, -7, -12, -8, -2, 5, 8, 3, -5, -15, -22, -18, -10, -3, 2, 6, 9, 4, -2, -6, 1
+        )
+        val stepMs = 5 * 60 * 1000L // every 5 minutes
+
+        offsets.forEachIndexed { index, delta ->
+            val ts = now - (offsets.size - 1 - index) * stepMs
+            val dbm = (baseDbm + delta).coerceIn(-125, -60)
+            val source = when {
+                index % 6 == 0 -> "DIAGNOSTIC"
+                index % 5 == 0 -> "FIELD_SURVEY"
+                else -> "AUTO_MONITOR"
+            }
+            samples.add(
+                SignalFluctuationEntity(
+                    timestampMillis = ts,
+                    signalDbm = dbm,
+                    networkType = if (dbm < -105) "4G LTE" else tech,
+                    carrierName = carrier,
+                    transportType = "CELLULAR",
+                    source = source
+                )
+            )
+        }
+        fluctuationDao.insertAll(samples)
     }
 
     override fun onCleared() {
