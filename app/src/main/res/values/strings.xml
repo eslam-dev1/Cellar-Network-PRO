@@ -1,0 +1,40 @@
+<resources>
+    <string name="app_name">تحكم الشبكة</string>
+    <string name="nav_control">التحكم</string>
+    <string name="nav_quick_settings">إعدادات سريعة</string>
+    <string name="nav_telemetry">المراقبة</string>
+    <string name="nav_diagnostics">الفحص</string>
+    <string name="nav_settings">الإعدادات</string>
+    <string name="nav_prof_tools">أدوات المحترفين</string>
+
+    <string name="quick_settings_title">الإعدادات السريعة للشبكة</string>
+    <string name="quick_settings_subtitle">وصول مباشر لإعدادات شبكة المحمول، استهلاك البيانات، والتجوال</string>
+
+    <string name="hero_subtitle">مركز قيادة ومراقبة شبكة المحمول</string>
+    <string name="status_connected">متصل</string>
+    <string name="status_disconnected">غير متصل</string>
+    <string name="status_limited">اتصال بدون إنترنت</string>
+
+    <string name="permission_banner_title">تفعيل قراءة بيانات الشريحة والإشارة</string>
+    <string name="permission_banner_desc">امنح إذن الهاتف والموقع التقريبي لعرض اسم المشغل، نوع الشبكة (5G/4G)، ومعرفات الأبراج بدقة.</string>
+    <string name="permission_grant_btn">منح الأذونات</string>
+
+    <string name="control_deck_title">أدوات التحكم السريع بالشبكة</string>
+    <string name="diagnostics_title">فحص جودة الاتصال والكمون</string>
+    <string name="settings_title">تفضيلات الأداة والأذونات</string>
+
+    <string name="cd_hero_banner">خلفية مركز مراقبة الشبكة</string>
+    <string name="cd_signal_gauge">مقياس قوة إشارة المحمول</string>
+    <string name="cd_live_chart">مخطط المراقبة الحية للإشارة والسرعة</string>
+    <string name="data_usage_monitor_title">مراقب استهلاك البيانات</string>
+    <string name="data_usage_monitor_subtitle">تحليل رسومي لاستهلاك كل تطبيق وإدارة حدود الباقة</string>
+    <string name="cd_data_donut_chart">مخطط دائري لتوزيع استهلاك التطبيقات</string>
+    <string name="cd_data_daily_chart">مخطط الاستهلاك اليومي للبيانات</string>
+    <string name="widget_name">الإشارة والسرعة</string>
+    <string name="widget_description">يعرض قوة الإشارة الحية (dBm) ونتيجة آخر اختبار سرعة مباشرة على الشاشة الرئيسية دون فتح التطبيق.</string>
+    <string name="cd_widget_refresh">تحديث قراءة الإشارة وآخر اختبار سرعة</string>
+    <string name="cd_widget_signal">أيقونة قوة إشارة الشبكة</string>
+    <string name="cd_widget_speed">أيقونة اختبار السرعة</string>
+    <string name="field_test_mode_title">وضع الاختبار الميداني</string>
+    <string name="field_test_mode_subtitle">تفاصيل هندسية لحظية للبرج، النطاق الترددي، والناقل</string>
+</resources>

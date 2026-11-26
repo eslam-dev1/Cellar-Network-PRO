@@ -1,0 +1,6 @@
+{
+  "name": "تحكم الشبكة",
+  "description": "أداة متكاملة لمراقبة شبكة المحمول، قياس جودة الإشارة والسرعة، والوصول السريع لإعدادات الشبكة المتقدمة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

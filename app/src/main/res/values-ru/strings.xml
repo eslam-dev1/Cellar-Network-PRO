@@ -1,0 +1,40 @@
+<resources>
+    <string name="app_name">NetControl</string>
+    <string name="nav_control">Пульт</string>
+    <string name="nav_quick_settings">Быстрые</string>
+    <string name="nav_telemetry">Монитор</string>
+    <string name="nav_diagnostics">Тест</string>
+    <string name="nav_settings">Настройки</string>
+    <string name="nav_prof_tools">Prof Tools</string>
+
+    <string name="quick_settings_title">Быстрые настройки сети</string>
+    <string name="quick_settings_subtitle">Прямой доступ к настройкам мобильной сети, трафику и роумингу</string>
+
+    <string name="hero_subtitle">Центр управления и мониторинга мобильной сети</string>
+    <string name="status_connected">Подключено</string>
+    <string name="status_disconnected">Отключено</string>
+    <string name="status_limited">Без интернета</string>
+
+    <string name="permission_banner_title">Разрешение на данные SIM и сигнала</string>
+    <string name="permission_banner_desc">Предоставьте разрешения на телефон и геолокацию для точного отображения оператора, типа сети (5G/4G) и ID сот.</string>
+    <string name="permission_grant_btn">Дать разрешения</string>
+
+    <string name="control_deck_title">Инструменты управления сетью</string>
+    <string name="diagnostics_title">Диагностика качества связи и пинга</string>
+    <string name="settings_title">Настройки и разрешения</string>
+
+    <string name="cd_hero_banner">Фон мониторинга сети</string>
+    <string name="cd_signal_gauge">Индикатор уровня сигнала</string>
+    <string name="cd_live_chart">График сигнала и скорости</string>
+    <string name="data_usage_monitor_title">Монитор трафика</string>
+    <string name="data_usage_monitor_subtitle">Анализ потребления трафика приложений и лимитов</string>
+    <string name="cd_data_donut_chart">Диаграмма использования приложений</string>
+    <string name="cd_data_daily_chart">График дневного трафика</string>
+    <string name="widget_name">Сигнал и скорость</string>
+    <string name="widget_description">Отображает уровень сигнала (dBm) и результат теста скорости прямо на главном экране.</string>
+    <string name="cd_widget_refresh">Обновить сигнал и скорость</string>
+    <string name="cd_widget_signal">Иконка сигнала</string>
+    <string name="cd_widget_speed">Иконка скорости</string>
+    <string name="field_test_mode_title">Инженерный режим (Field Test)</string>
+    <string name="field_test_mode_subtitle">Радиопараметры базовой станции, полосы и оператора в реальном времени</string>
+</resources>

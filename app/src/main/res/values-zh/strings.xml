@@ -1,0 +1,40 @@
+<resources>
+    <string name="app_name">网络控制</string>
+    <string name="nav_control">控制</string>
+    <string name="nav_quick_settings">快捷设置</string>
+    <string name="nav_telemetry">监控</string>
+    <string name="nav_diagnostics">诊断</string>
+    <string name="nav_settings">设置</string>
+    <string name="nav_prof_tools">专业工具</string>
+
+    <string name="quick_settings_title">网络快捷设置</string>
+    <string name="quick_settings_subtitle">直接访问移动网络设置、数据用量和漫游</string>
+
+    <string name="hero_subtitle">移动网络指挥与监控中心</string>
+    <string name="status_connected">已连接</string>
+    <string name="status_disconnected">未连接</string>
+    <string name="status_limited">无互联网连接</string>
+
+    <string name="permission_banner_title">启用SIM卡与信号数据读取</string>
+    <string name="permission_banner_desc">授予电话和粗略位置权限以准确显示运营商名称、网络类型（5G/4G）和基站ID。</string>
+    <string name="permission_grant_btn">授予权限</string>
+
+    <string name="control_deck_title">快捷网络控制工具</string>
+    <string name="diagnostics_title">连接质量与延迟诊断</string>
+    <string name="settings_title">应用偏好与权限</string>
+
+    <string name="cd_hero_banner">网络监控背景</string>
+    <string name="cd_signal_gauge">移动信号强度仪表盘</string>
+    <string name="cd_live_chart">实时信号与速度图表</string>
+    <string name="data_usage_monitor_title">数据用量监控</string>
+    <string name="data_usage_monitor_subtitle">应用数据消耗图表分析与流量套餐管理</string>
+    <string name="cd_data_donut_chart">应用用量分布图表</string>
+    <string name="cd_data_daily_chart">每日数据消耗图表</string>
+    <string name="widget_name">信号与速度</string>
+    <string name="widget_description">直接在主屏幕上显示实时信号强度（dBm）和最新测速结果，无需打开应用。</string>
+    <string name="cd_widget_refresh">刷新信号与测速</string>
+    <string name="cd_widget_signal">信号强度图标</string>
+    <string name="cd_widget_speed">测速图标</string>
+    <string name="field_test_mode_title">工程模式 (Field Test)</string>
+    <string name="field_test_mode_subtitle">基站、带宽与运营商的实时射频工程详情</string>
+</resources>

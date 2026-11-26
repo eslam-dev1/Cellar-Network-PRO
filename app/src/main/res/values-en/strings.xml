@@ -1,0 +1,40 @@
+<resources>
+    <string name="app_name">NetControl</string>
+    <string name="nav_control">Control</string>
+    <string name="nav_quick_settings">Quick Sets</string>
+    <string name="nav_telemetry">Monitor</string>
+    <string name="nav_diagnostics">Diagnostics</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_prof_tools">Prof Tools</string>
+
+    <string name="quick_settings_title">Network Quick Settings</string>
+    <string name="quick_settings_subtitle">Direct access to mobile network settings, data usage, and roaming</string>
+
+    <string name="hero_subtitle">Mobile Network Command &amp; Monitoring Center</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_disconnected">Disconnected</string>
+    <string name="status_limited">No Internet Access</string>
+
+    <string name="permission_banner_title">Enable SIM &amp; Signal Data Access</string>
+    <string name="permission_banner_desc">Grant Phone and Coarse Location permissions to accurately display carrier name, network type (5G/4G), and cell tower IDs.</string>
+    <string name="permission_grant_btn">Grant Permissions</string>
+
+    <string name="control_deck_title">Quick Network Control Tools</string>
+    <string name="diagnostics_title">Connection Quality &amp; Latency Diagnostics</string>
+    <string name="settings_title">App Preferences &amp; Permissions</string>
+
+    <string name="cd_hero_banner">Network monitor hero background</string>
+    <string name="cd_signal_gauge">Mobile signal strength gauge</string>
+    <string name="cd_live_chart">Live signal and speed chart</string>
+    <string name="data_usage_monitor_title">Data Usage Monitor</string>
+    <string name="data_usage_monitor_subtitle">Graphical analysis of app data consumption and quota limits</string>
+    <string name="cd_data_donut_chart">App usage distribution chart</string>
+    <string name="cd_data_daily_chart">Daily data consumption chart</string>
+    <string name="widget_name">Signal &amp; Speed</string>
+    <string name="widget_description">Displays live signal strength (dBm) and last speed test result directly on your home screen without opening the app.</string>
+    <string name="cd_widget_refresh">Refresh signal and speed test</string>
+    <string name="cd_widget_signal">Signal strength icon</string>
+    <string name="cd_widget_speed">Speed test icon</string>
+    <string name="field_test_mode_title">Field Test Mode</string>
+    <string name="field_test_mode_subtitle">Real-time RF engineering details for towers, bandwidth, and carrier</string>
+</resources>
