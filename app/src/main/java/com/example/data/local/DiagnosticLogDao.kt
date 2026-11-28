@@ -17,6 +17,9 @@ interface DiagnosticLogDao {
     @Query("SELECT * FROM diagnostic_logs WHERE downloadMbps IS NOT NULL OR uploadMbps IS NOT NULL ORDER BY timestampMillis DESC LIMIT 1")
     fun observeLatestSpeedTestLog(): Flow<DiagnosticLogEntity?>
 
+    @Query("SELECT * FROM diagnostic_logs WHERE downloadMbps IS NOT NULL OR uploadMbps IS NOT NULL ORDER BY timestampMillis DESC LIMIT 200")
+    fun observeSpeedTestLogs(): Flow<List<DiagnosticLogEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLog(log: DiagnosticLogEntity)
 

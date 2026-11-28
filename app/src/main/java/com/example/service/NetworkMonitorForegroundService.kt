@@ -20,6 +20,7 @@ import com.example.data.local.UserPreferences
 import com.example.data.local.UserPreferencesRepository
 import com.example.data.network.BatteryPowerMonitor
 import com.example.data.network.BatteryPowerSnapshot
+import com.example.data.network.BatterySaverPolicy
 import com.example.data.network.NetworkTelemetryMonitor
 import com.example.data.network.NetworkTelemetrySnapshot
 import com.example.data.network.PreferredNetworkTarget
@@ -224,11 +225,10 @@ class NetworkMonitorForegroundService : Service() {
 
                     val newLang = AppStrings.resolveLanguage(prefs.appLanguage)
                     val batterySaving = computeIsBatterySaverActive(battery, prefs)
-                    val syncIntervalSec = if (batterySaving) {
-                        45
-                    } else {
-                        maxOf(prefs.refreshIntervalSec * 5, 10)
-                    }
+                    val syncIntervalSec = BatterySaverPolicy.effectiveBackgroundSyncIntervalSec(
+                        baseRefreshSec = prefs.refreshIntervalSec,
+                        isBatterySavingActive = batterySaving
+                    )
                     val modeChanged = batterySaving != latestBatterySavingActive ||
                         syncIntervalSec != latestSyncIntervalSec ||
                         newLang != latestLang
@@ -302,9 +302,10 @@ class NetworkMonitorForegroundService : Service() {
         )
 
         val nowMs = System.currentTimeMillis()
-        val minCooldownMs = if (latestBatterySavingActive) 25_000L else 5_000L
-        val maxHeartbeatMs = if (latestBatterySavingActive) 60_000L else 30_000L
-        val minDbmThreshold = if (latestBatterySavingActive) 4 else 2
+        val pushPolicy = BatterySaverPolicy.effectiveWidgetPushPolicy(latestBatterySavingActive)
+        val minCooldownMs = pushPolicy.minCooldownMs
+        val maxHeartbeatMs = pushPolicy.maxHeartbeatMs
+        val minDbmThreshold = pushPolicy.minDbmDelta
 
         val dbmDelta = if (snap.signalDbm != null && lastWidgetDbm != null) {
             kotlin.math.abs(snap.signalDbm - lastWidgetDbm!!)
@@ -404,11 +405,12 @@ class NetworkMonitorForegroundService : Service() {
     private fun computeIsBatterySaverActive(
         battery: BatteryPowerSnapshot,
         prefs: UserPreferences
-    ): Boolean {
-        if (prefs.forceBatterySaverMode) return true
-        val isLowLevel = !battery.isCharging && battery.batteryPercent <= prefs.lowBatteryThresholdPercent
-        return prefs.autoBatterySaverEnabled && (isLowLevel || battery.isSystemPowerSaveMode)
-    }
+    ): Boolean = BatterySaverPolicy.isBatterySaverActive(
+        battery = battery,
+        autoEnabled = prefs.autoBatterySaverEnabled,
+        lowBatteryThresholdPercent = prefs.lowBatteryThresholdPercent,
+        forceMode = prefs.forceBatterySaverMode
+    )
 
     private fun promoteToForeground(notification: Notification) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

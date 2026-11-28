@@ -68,9 +68,11 @@ data class UserPreferences(
     val backgroundMonitoringEnabled: Boolean = true,
     val routeTrackingEnabled: Boolean = true,
     val appLanguage: String = "system",
-    val aiProvider: String = "gemini",
-    val openRouterApiKey: String = "",
-    val openRouterModel: String = "meta-llama/llama-3.3-70b-instruct"
+    val dynamicColorEnabled: Boolean = true,
+    val amoledBlackEnabled: Boolean = false,
+    val lockedFrequencyBandIds: Set<String> = emptySet(),
+    val dynamicSunlightContrastMode: String = "auto",
+    val sunlightLuxThreshold: Float = 10000f
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -100,9 +102,11 @@ class UserPreferencesRepository(private val context: Context) {
         val BACKGROUND_MONITORING_ENABLED = booleanPreferencesKey("background_monitoring_enabled")
         val ROUTE_TRACKING_ENABLED = booleanPreferencesKey("route_tracking_enabled")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
-        val AI_PROVIDER = stringPreferencesKey("ai_provider")
-        val OPENROUTER_API_KEY = stringPreferencesKey("openrouter_api_key")
-        val OPENROUTER_MODEL = stringPreferencesKey("openrouter_model")
+        val DYNAMIC_COLOR_ENABLED = booleanPreferencesKey("dynamic_color_enabled")
+        val AMOLED_BLACK_ENABLED = booleanPreferencesKey("amoled_black_enabled")
+        val LOCKED_FREQUENCY_BANDS = stringSetPreferencesKey("locked_frequency_bands")
+        val DYNAMIC_SUNLIGHT_CONTRAST_MODE = stringPreferencesKey("dynamic_sunlight_contrast_mode")
+        val SUNLIGHT_LUX_THRESHOLD = floatPreferencesKey("sunlight_lux_threshold")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -131,9 +135,11 @@ class UserPreferencesRepository(private val context: Context) {
             backgroundMonitoringEnabled = prefs[Keys.BACKGROUND_MONITORING_ENABLED] ?: true,
             routeTrackingEnabled = prefs[Keys.ROUTE_TRACKING_ENABLED] ?: true,
             appLanguage = prefs[Keys.APP_LANGUAGE] ?: "system",
-            aiProvider = prefs[Keys.AI_PROVIDER] ?: "gemini",
-            openRouterApiKey = prefs[Keys.OPENROUTER_API_KEY] ?: "",
-            openRouterModel = prefs[Keys.OPENROUTER_MODEL] ?: "meta-llama/llama-3.3-70b-instruct"
+            dynamicColorEnabled = prefs[Keys.DYNAMIC_COLOR_ENABLED] ?: true,
+            amoledBlackEnabled = prefs[Keys.AMOLED_BLACK_ENABLED] ?: false,
+            lockedFrequencyBandIds = prefs[Keys.LOCKED_FREQUENCY_BANDS] ?: emptySet(),
+            dynamicSunlightContrastMode = prefs[Keys.DYNAMIC_SUNLIGHT_CONTRAST_MODE] ?: "auto",
+            sunlightLuxThreshold = (prefs[Keys.SUNLIGHT_LUX_THRESHOLD] ?: 10000f).coerceIn(3000f, 50000f)
         )
     }
 
@@ -250,15 +256,23 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.APP_LANGUAGE] = lang }
     }
 
-    suspend fun setAiProvider(provider: String) {
-        context.dataStore.edit { it[Keys.AI_PROVIDER] = provider }
+    suspend fun setDynamicColorEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.DYNAMIC_COLOR_ENABLED] = enabled }
     }
 
-    suspend fun setOpenRouterApiKey(key: String) {
-        context.dataStore.edit { it[Keys.OPENROUTER_API_KEY] = key.trim() }
+    suspend fun setAmoledBlackEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AMOLED_BLACK_ENABLED] = enabled }
     }
 
-    suspend fun setOpenRouterModel(model: String) {
-        context.dataStore.edit { it[Keys.OPENROUTER_MODEL] = model.trim().ifEmpty { "meta-llama/llama-3.3-70b-instruct" } }
+    suspend fun setLockedFrequencyBandIds(bandIds: Set<String>) {
+        context.dataStore.edit { it[Keys.LOCKED_FREQUENCY_BANDS] = bandIds }
+    }
+
+    suspend fun setDynamicSunlightContrastMode(mode: String) {
+        context.dataStore.edit { it[Keys.DYNAMIC_SUNLIGHT_CONTRAST_MODE] = mode }
+    }
+
+    suspend fun setSunlightLuxThreshold(threshold: Float) {
+        context.dataStore.edit { it[Keys.SUNLIGHT_LUX_THRESHOLD] = threshold.coerceIn(3000f, 50000f) }
     }
 }

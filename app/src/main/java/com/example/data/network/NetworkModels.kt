@@ -53,7 +53,15 @@ data class SimSubscriptionSummary(
     val displayName: String,
     val carrierName: String,
     val countryIso: String,
-    val isDefaultData: Boolean
+    val isDefaultData: Boolean,
+    val subscriptionId: Int = -1,
+    val signalDbm: Int? = null,
+    val rsrpDbm: Int? = null,
+    val rsrqDb: Int? = null,
+    val sinrDb: Int? = null,
+    val networkTypeLabel: String = "--",
+    val bandLabel: String = "--",
+    val signalQuality: SignalQuality = SignalQuality.NONE
 )
 
 data class CellTowerSummary(
@@ -67,7 +75,10 @@ data class CellTowerSummary(
 
 data class SignalSample(
     val timestampMillis: Long,
-    val dbm: Int
+    val dbm: Int,
+    val rsrpDbm: Int? = null,
+    val sinrDb: Int? = null,
+    val rsrqDb: Int? = null
 )
 
 data class FieldTestCellDetail(

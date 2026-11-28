@@ -68,8 +68,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -90,9 +92,8 @@ import com.example.data.network.GeoCoordinate
 import com.example.data.network.NetworkTelemetrySnapshot
 import com.example.data.network.OsmTileLoader
 import com.example.data.network.SlippyMapMath
-import com.example.ui.i18n.appStrings
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalTelemetryColors
-import com.example.ui.theme.tabularMono
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.floor
@@ -114,7 +115,6 @@ fun SignalCoverageMapSection(
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val s = appStrings()
     val telemetryColors = LocalTelemetryColors.current
     val tileLoader = remember { OsmTileLoader() }
 
@@ -148,7 +148,7 @@ fun SignalCoverageMapSection(
 
     fun handleSaveZoneClick(zone: String) {
         if (activeCoordinate == null) {
-            onShowMessage(s.mapSelectPointHintMsg)
+            onShowMessage("اضغط على الخريطة لتحديد نقطة أو فعّل إذن الموقع أولاً")
         } else {
             pendingSaveZone = zone
         }
@@ -202,27 +202,56 @@ fun SignalCoverageMapSection(
         }
     }
 
-    NocHudCard(
-        modifier = modifier.testTag("signal_coverage_map_card"),
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("signal_coverage_map_card"),
         shape = MaterialTheme.shapes.large,
-        borderColor = MaterialTheme.colorScheme.outlineVariant
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        // Header
-        NocSectionHeader(
-            title = s.mapTitle,
-            subtitle = if (currentLocation != null) {
-                String.format(
-                    Locale.US,
-                    "${s.mapCurrentLocPrefix} %.4f, %.4f",
-                    currentLocation.latitude,
-                    currentLocation.longitude
-                )
-            } else {
-                s.mapDefaultSubtitle
-            },
-            icon = Icons.Rounded.Map,
-            iconTint = MaterialTheme.colorScheme.primary,
-            trailing = {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Map,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = "خريطة التغطية والكثافة الحرارية",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (currentLocation != null) {
+                                String.format(
+                                    Locale.US,
+                                    "الموقع الحالي: %.4f, %.4f",
+                                    currentLocation.latitude,
+                                    currentLocation.longitude
+                                )
+                            } else {
+                                "تجمع قراءات الإشارة لتلوين المسارات والمناطق حرارياً"
+                            },
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
                 IconButton(
                     onClick = { isFullScreenOpen = true },
                     modifier = Modifier
@@ -231,12 +260,11 @@ fun SignalCoverageMapSection(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Fullscreen,
-                        contentDescription = s.mapExpandCd,
+                        contentDescription = "توسيع خريطة التغطية",
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
             }
-        )
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -261,7 +289,7 @@ fun SignalCoverageMapSection(
                                 )
                             }
                         } else null,
-                        label = { Text(mode.localizedLabel(s)) },
+                        label = { Text(mode.arabicLabel) },
                         modifier = Modifier.testTag("map_layer_chip_${mode.name}")
                     )
                 }
@@ -277,7 +305,7 @@ fun SignalCoverageMapSection(
                 onSeedVicinitySurvey = onSeedVicinitySurvey?.let { seedAction ->
                     {
                         seedAction()
-                        onShowMessage(s.mapSeedSuccessMsg)
+                        onShowMessage("تم توليد بيانات مسح تاريخية للمحيط بنجاح")
                     }
                 }
             )
@@ -309,15 +337,15 @@ fun SignalCoverageMapSection(
                             Spacer(modifier = Modifier.width(8.dp))
                             Column {
                                 Text(
-                                    text = s.mapRouteAutoTitle,
+                                    text = "تسجيل المسار التلقائي للخريطة الحرارية",
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = if (isRouteTrackingEnabled) {
-                                        "${s.mapRouteActiveDescPrefix} (${analytics.routeSamples} ${s.mapRoutePointsWord})"
+                                        "يسجل نقاط الإشارة تلقائياً أثناء تنقلك (${analytics.routeSamples} نقطة مسار)"
                                     } else {
-                                        s.mapRoutePausedDesc
+                                        "متوقف — يعتمد على النقاط المحفوظة يدوياً"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -363,7 +391,7 @@ fun SignalCoverageMapSection(
                         centerLat = target.first
                         centerLon = target.second
                     } else {
-                        onShowMessage(s.mapNoGpsMsg)
+                        onShowMessage("لا يوجد موقع GPS متاح حالياً — اضغط على الخريطة لتحديد نقطة")
                     }
                 },
                 onTapMap = { lat, lon, tappedSpot, tappedCluster ->
@@ -418,8 +446,9 @@ fun SignalCoverageMapSection(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = String.format(Locale.US, "${s.mapSelectedPointPrefix} %.5f, %.5f", pLat, pLon),
-                                style = MaterialTheme.typography.labelSmall.tabularMono(),
+                                text = String.format(Locale.US, "نقطة محددة: %.5f, %.5f", pLat, pLon),
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -428,14 +457,14 @@ fun SignalCoverageMapSection(
                                 onClick = {
                                     onCaptureRoutePointNow(pLat, pLon)
                                     customPinnedCoord = null
-                                    onShowMessage(s.mapAddedToRouteMsg)
+                                    onShowMessage("تمت إضافة النقطة إلى مسار الخريطة الحرارية")
                                 },
                                 modifier = Modifier.testTag("add_route_sample_here_button")
                             ) {
-                                Text(s.mapAddToRouteBtn, style = MaterialTheme.typography.labelSmall)
+                                Text("إضافة للمسار", style = MaterialTheme.typography.labelSmall)
                             }
                             TextButton(onClick = { customPinnedCoord = null }) {
-                                Text(s.clear, style = MaterialTheme.typography.labelSmall)
+                                Text("مسح", style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -444,7 +473,8 @@ fun SignalCoverageMapSection(
 
             selectedCluster?.let { cluster ->
                 Spacer(modifier = Modifier.height(8.dp))
-                val clusterColor = CoverageHeatmapEngine.intensityToHeatColor(cluster.avgIntensity)
+                val isDarkNoc = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                val clusterColor = CoverageHeatmapEngine.intensityToHeatColor(cluster.avgIntensity, isDarkNoc = isDarkNoc)
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = clusterColor.copy(alpha = 0.14f),
@@ -459,23 +489,24 @@ fun SignalCoverageMapSection(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "${CoverageHeatmapEngine.formatDbmBandLabel(cluster.avgDbm, s)} • ${cluster.avgDbm?.let { "$it dBm" } ?: "--"} (${cluster.sampleCount} ${s.mapSamplesWord})",
+                                text = "${CoverageHeatmapEngine.formatDbmBandLabel(cluster.avgDbm)} • ${cluster.avgDbm?.let { "$it dBm" } ?: "--"} (${cluster.sampleCount} قراءات)",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 color = clusterColor
                             )
                             val rangeText = if (cluster.minDbm != null && cluster.maxDbm != null) {
-                                "${s.mapRangePrefix} ${cluster.minDbm} .. ${cluster.maxDbm} dBm • ${cluster.dominantTech}"
+                                "النطاق: ${cluster.minDbm} إلى ${cluster.maxDbm} dBm • ${cluster.dominantTech}"
                             } else {
                                 cluster.dominantTech
                             }
                             Text(
                                 text = rangeText,
-                                style = MaterialTheme.typography.bodySmall.tabularMono(),
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         IconButton(onClick = { selectedCluster = null }) {
-                            Icon(Icons.Rounded.Close, contentDescription = s.close)
+                            Icon(Icons.Rounded.Close, contentDescription = "إغلاق")
                         }
                     }
                 }
@@ -499,7 +530,7 @@ fun SignalCoverageMapSection(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "${if (isDead) s.mapDeadZoneLabel else s.mapGoodCoverageLabel} • ${spot.signalDbm?.let { "$it dBm" } ?: spot.signalQualityLabel}",
+                                text = "${if (isDead) "منطقة ميتة" else "تغطية جيدة"} • ${spot.signalDbm?.let { "$it dBm" } ?: spot.signalQualityLabel}",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = accent
                             )
@@ -510,7 +541,7 @@ fun SignalCoverageMapSection(
                             )
                         }
                         IconButton(onClick = { selectedSpot = null }) {
-                            Icon(Icons.Rounded.Close, contentDescription = s.close)
+                            Icon(Icons.Rounded.Close, contentDescription = "إغلاق")
                         }
                     }
                 }
@@ -537,7 +568,7 @@ fun SignalCoverageMapSection(
                 ) {
                     Icon(Icons.Rounded.SignalCellular4Bar, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(s.mapSaveGoodBtn, maxLines = 1)
+                    Text("حفظ تغطية جيدة", maxLines = 1)
                 }
 
                 OutlinedButton(
@@ -552,7 +583,7 @@ fun SignalCoverageMapSection(
                 ) {
                     Icon(Icons.Rounded.SignalCellularOff, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(s.mapSaveDeadBtn, maxLines = 1)
+                    Text("حفظ منطقة ميتة", maxLines = 1)
                 }
             }
 
@@ -568,25 +599,25 @@ fun SignalCoverageMapSection(
                 FilterChip(
                     selected = spotFilter == "ALL",
                     onClick = { spotFilter = "ALL" },
-                    label = { Text("${s.mapFilterAllPrefix} (${spots.size})") },
+                    label = { Text("الكل (${spots.size})") },
                     modifier = Modifier.testTag("filter_spots_all")
                 )
                 FilterChip(
                     selected = spotFilter == ZONE_GOOD,
                     onClick = { spotFilter = ZONE_GOOD },
-                    label = { Text("${s.mapFilterGoodPrefix} (${spots.count { it.zoneCategory == ZONE_GOOD }})") },
+                    label = { Text("تغطية جيدة (${spots.count { it.zoneCategory == ZONE_GOOD }})") },
                     modifier = Modifier.testTag("filter_spots_good")
                 )
                 FilterChip(
                     selected = spotFilter == ZONE_DEAD,
                     onClick = { spotFilter = ZONE_DEAD },
-                    label = { Text("${s.mapFilterDeadPrefix} (${spots.count { it.zoneCategory == ZONE_DEAD }})") },
+                    label = { Text("مناطق ميتة (${spots.count { it.zoneCategory == ZONE_DEAD }})") },
                     modifier = Modifier.testTag("filter_spots_dead")
                 )
                 FilterChip(
                     selected = spotFilter == ZONE_ROUTE,
                     onClick = { spotFilter = ZONE_ROUTE },
-                    label = { Text("${s.mapFilterRoutePrefix} (${analytics.routeSamples})") },
+                    label = { Text("نقاط المسار (${analytics.routeSamples})") },
                     modifier = Modifier.testTag("filter_spots_route")
                 )
             }
@@ -598,18 +629,18 @@ fun SignalCoverageMapSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${s.mapDistancePrefix} ${CoverageHeatmapEngine.formatDistance(analytics.traveledDistanceMeters, s)}",
+                        text = "المسافة المسجلة: ${CoverageHeatmapEngine.formatDistanceArabic(analytics.traveledDistanceMeters)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     TextButton(
                         onClick = {
                             onClearRouteSamples()
-                            onShowMessage(s.mapClearedRouteMsg)
+                            onShowMessage("تم مسح نقاط المسار التلقائي")
                         },
                         modifier = Modifier.testTag("clear_route_samples_button")
                     ) {
-                        Text(s.mapClearRouteBtn, style = MaterialTheme.typography.labelSmall)
+                        Text("مسح نقاط المسار", style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -636,11 +667,12 @@ fun SignalCoverageMapSection(
             } else {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = s.mapEmptyCategoryMsg,
+                    text = "لا توجد نقاط مسجلة في هذا التصنيف بعد. تنقل أثناء تشغيل التطبيق أو حدد نقاطاً على الخريطة لبناء الخريطة الحرارية.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
     }
 
     // Save Spot Note Confirmation Dialog
@@ -684,12 +716,13 @@ fun SignalCoverageMapSection(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = s.mapFullscreenTitle,
+                                text = "خريطة الكثافة الحرارية للتغطية",
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                             )
                             Text(
-                                text = "${s.mapCurrentSignalPrefix} ${snapshot.signalDbm?.let { "$it dBm" } ?: "--"} • ${analytics.totalSamples} ${s.mapSamplesWord}",
-                                style = MaterialTheme.typography.labelSmall.tabularMono(),
+                                text = "الإشارة الحالية: ${snapshot.signalDbm?.let { "$it dBm" } ?: "--"} • ${analytics.totalSamples} عينة مسجلة",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -697,7 +730,7 @@ fun SignalCoverageMapSection(
                             onClick = { isFullScreenOpen = false },
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
-                            Icon(Icons.Rounded.Close, contentDescription = s.close)
+                            Icon(Icons.Rounded.Close, contentDescription = "إغلاق الخريطة")
                         }
                     }
 
@@ -713,7 +746,7 @@ fun SignalCoverageMapSection(
                             FilterChip(
                                 selected = layerMode == mode,
                                 onClick = { layerMode = mode },
-                                label = { Text(mode.localizedLabel(s)) }
+                                label = { Text(mode.arabicLabel) }
                             )
                         }
                     }
@@ -727,7 +760,7 @@ fun SignalCoverageMapSection(
                         onSeedVicinitySurvey = onSeedVicinitySurvey?.let { seedAction ->
                             {
                                 seedAction()
-                                onShowMessage(s.mapSeedSuccessMsg)
+                                onShowMessage("تم توليد بيانات مسح تاريخية للمحيط بنجاح")
                             }
                         }
                     )
@@ -804,7 +837,7 @@ fun SignalCoverageMapSection(
                         ) {
                             Icon(Icons.Rounded.SignalCellular4Bar, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(s.mapSaveGoodBtn)
+                            Text("حفظ تغطية جيدة")
                         }
                         OutlinedButton(
                             onClick = { handleSaveZoneClick(ZONE_DEAD) },
@@ -816,7 +849,7 @@ fun SignalCoverageMapSection(
                         ) {
                             Icon(Icons.Rounded.SignalCellularOff, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(s.mapSaveDeadBtn)
+                            Text("حفظ منطقة ميتة")
                         }
                     }
                 }
@@ -833,7 +866,6 @@ fun CoverageHeatmapLegendAndVicinityBar(
     onSeedVicinitySurvey: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val s = appStrings()
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -843,57 +875,53 @@ fun CoverageHeatmapLegendAndVicinityBar(
         Column(modifier = Modifier.padding(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.Layers,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = s.mapVicinityTitle,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    VicinityRange.entries.forEach { r ->
-                        FilterChip(
-                            selected = vicinityRange == r,
-                            onClick = { onSelectRange(r) },
-                            label = { Text(r.localizedLabel(s), fontSize = 10.sp) },
-                            modifier = Modifier.height(28.dp).testTag("vicinity_chip_${r.name}")
-                        )
-                    }
-                }
+                Icon(
+                    imageVector = Icons.Rounded.Layers,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "نطاق المحيط (Vicinity)",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
 
             Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                VicinityRange.entries.forEach { r ->
+                    FilterChip(
+                        selected = vicinityRange == r,
+                        onClick = { onSelectRange(r) },
+                        label = { Text(r.arabicLabel, fontSize = 11.sp) },
+                        modifier = Modifier.height(32.dp).testTag("vicinity_chip_${r.name}")
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            val isDarkNoc = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            val spectrumColors = CoverageHeatmapEngine.heatSpectrumColors(isDarkNoc = isDarkNoc)
 
             // Color-coded intensity gradient bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
+                    .height(7.dp)
                     .clip(CircleShape)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(
-                                Color(0xFFFF3B5C), // Weak / Dead (<= -106 dBm)
-                                Color(0xFFFFB020), // Fair (-105 to -97 dBm)
-                                Color(0xFF00C8FF), // Good (-96 to -86 dBm)
-                                Color(0xFF00E5A3)  // Strong (>= -85 dBm)
-                            )
-                        )
-                    )
+                    .background(Brush.horizontalGradient(spectrumColors))
             ) {}
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -903,10 +931,10 @@ fun CoverageHeatmapLegendAndVicinityBar(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("${s.mapLegendWeak} (≤ -106)", fontSize = 10.sp, color = Color(0xFFFF3B5C))
-                Text("${s.mapLegendFair} (-100)", fontSize = 10.sp, color = Color(0xFFFFB020))
-                Text("${s.mapLegendGood} (-90)", fontSize = 10.sp, color = Color(0xFF00C8FF))
-                Text("${s.mapLegendStrong} (≥ -85 dBm)", fontSize = 10.sp, color = Color(0xFF00E5A3), fontWeight = FontWeight.Bold)
+                Text("ضعيف (≤ -106)", fontSize = 10.sp, color = spectrumColors[0], fontWeight = FontWeight.Medium)
+                Text("متوسط (-100)", fontSize = 10.sp, color = spectrumColors[1], fontWeight = FontWeight.Medium)
+                Text("جيد (-90)", fontSize = 10.sp, color = spectrumColors[2], fontWeight = FontWeight.Medium)
+                Text("قوي (≥ -85 dBm)", fontSize = 10.sp, color = spectrumColors[3], fontWeight = FontWeight.Bold)
             }
 
             if (vicinityStats.totalCount > 0) {
@@ -917,16 +945,14 @@ fun CoverageHeatmapLegendAndVicinityBar(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${s.mapVicinitySummaryLabel}: ${vicinityStats.strongPercent}% ${s.mapLegendStrong} • ${vicinityStats.goodPercent + vicinityStats.fairPercent}% ${s.mapLegendFair} • ${vicinityStats.weakPercent}% ${s.mapLegendWeak}",
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
+                        text = "استقبال محيطك: ${vicinityStats.strongPercent}% قوي • ${vicinityStats.goodPercent + vicinityStats.fairPercent}% متوسط • ${vicinityStats.weakPercent}% ضعيف",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "${s.signalAvgLabel}: ${vicinityStats.averageDbm?.let { "$it dBm" } ?: "--"}",
-                        style = MaterialTheme.typography.labelSmall.tabularMono().copy(fontWeight = FontWeight.Bold),
-                        color = if ((vicinityStats.averageDbm ?: -100) >= -90) LocalTelemetryColors.current.excellent else LocalTelemetryColors.current.fair
+                        text = "المتوسط: ${vicinityStats.averageDbm?.let { "$it dBm" } ?: "--"}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if ((vicinityStats.averageDbm ?: -100) >= -90) spectrumColors[3] else spectrumColors[1]
                     )
                 }
             } else if (onSeedVicinitySurvey != null) {
@@ -937,7 +963,7 @@ fun CoverageHeatmapLegendAndVicinityBar(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = s.mapNoPointsInRangeMsg,
+                        text = "لا توجد نقاط مسجلة في هذا النطاق بعد",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -946,7 +972,7 @@ fun CoverageHeatmapLegendAndVicinityBar(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         modifier = Modifier.testTag("seed_vicinity_survey_btn")
                     ) {
-                        Text(s.mapSeedSurveyBtn, fontSize = 11.sp)
+                        Text("مسح تجريبي للمحيط", fontSize = 11.sp)
                     }
                 }
             }
@@ -956,26 +982,25 @@ fun CoverageHeatmapLegendAndVicinityBar(
 
 @Composable
 private fun CoverageAnalyticsBar(analytics: CoverageAnalytics) {
-    val s = appStrings()
     val telemetryColors = LocalTelemetryColors.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         AnalyticsStatPill(
-            label = s.mapAvgSignalPill,
+            label = "متوسط الإشارة",
             value = analytics.averageDbm?.let { "$it dBm" } ?: "--",
             accent = telemetryColors.good,
             modifier = Modifier.weight(1f)
         )
         AnalyticsStatPill(
-            label = s.mapStrongCovPill,
+            label = "تغطية قوية",
             value = "${analytics.strongPercent}%",
             accent = telemetryColors.excellent,
             modifier = Modifier.weight(1f)
         )
         AnalyticsStatPill(
-            label = s.mapCollectedPill,
+            label = "نقاط مجمّعة",
             value = "${analytics.totalSamples}",
             accent = if (analytics.weakPercent >= 35) telemetryColors.poor else telemetryColors.fair,
             modifier = Modifier.weight(1f)
@@ -992,7 +1017,7 @@ private fun AnalyticsStatPill(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(8.dp),
         color = accent.copy(alpha = 0.10f),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.30f))
     ) {
@@ -1002,7 +1027,8 @@ private fun AnalyticsStatPill(
         ) {
             Text(
                 text = value,
-                style = MaterialTheme.typography.labelLarge.tabularMono().copy(fontWeight = FontWeight.Bold),
+                fontFamily = JetBrainsMonoFontFamily,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                 color = accent,
                 maxLines = 1
             )
@@ -1034,25 +1060,46 @@ private fun SlippySignalMapCanvas(
     onTapMap: (Double, Double, SignalSpotEntity?, AggregatedHeatCluster?) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val s = appStrings()
     val telemetryColors = LocalTelemetryColors.current
-    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-    val bgColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val isDarkNoc = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val spectrumColors = remember(isDarkNoc) { CoverageHeatmapEngine.heatSpectrumColors(isDarkNoc) }
+    val gridColor = if (isDarkNoc) {
+        Color(0xFF162A42).copy(alpha = 0.65f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    }
+    val bgColor = if (isDarkNoc) {
+        Color(0xFF060E1A)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val nodeHaloColor = if (isDarkNoc) Color(0xFF060E1A) else Color.White
     val density = LocalDensity.current
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var tileTrigger by remember { mutableIntStateOf(0) }
 
-    // Dark NOC map tint matrix so OSM tiles blend cleanly with the dark telemetry surface
-    val darkTileMatrix = remember {
+    // Calibrated NOC Dark obsidian-slate tile tint (suppresses road/label glare in low light so thermal plumes stand out)
+    val nocDarkTileMatrix = remember {
         ColorMatrix(
             floatArrayOf(
-                -0.78f, 0f, 0f, 0f, 215f,
-                0f, -0.76f, 0f, 0f, 222f,
-                0f, 0f, -0.68f, 0f, 235f,
-                0f, 0f, 0f, 0.92f, 0f
+                -0.54f, 0f, 0f, 0f, 145f,
+                0f, -0.52f, 0f, 0f, 152f,
+                0f, 0f, -0.45f, 0f, 164f,
+                0f, 0f, 0f, 0.90f, 0f
             )
         )
     }
+    val lightTileMatrix = remember {
+        ColorMatrix(
+            floatArrayOf(
+                0.94f, 0f, 0f, 0f, 0f,
+                0f, 0.94f, 0f, 0f, 0f,
+                0f, 0f, 0.96f, 0f, 0f,
+                0f, 0f, 0f, 0.96f, 0f
+            )
+        )
+    }
+    val activeTileMatrix = if (isDarkNoc) nocDarkTileMatrix else lightTileMatrix
 
     val (centerWorldX, centerWorldY) = SlippyMapMath.latLonToWorldPixel(centerLat, centerLon, zoom)
     val tileSize = SlippyMapMath.TILE_SIZE.toInt()
@@ -1064,7 +1111,8 @@ private fun SlippySignalMapCanvas(
         centerWorldY,
         canvasSize,
         zoom,
-        cellSizePx
+        cellSizePx,
+        isDarkNoc
     ) {
         CoverageHeatmapEngine.buildViewportHeatmap(
             spots = allSpots,
@@ -1073,7 +1121,8 @@ private fun SlippySignalMapCanvas(
             canvasWidth = canvasSize.width.toFloat(),
             canvasHeight = canvasSize.height.toFloat(),
             zoom = zoom,
-            cellSizePx = cellSizePx
+            cellSizePx = cellSizePx,
+            isDarkNoc = isDarkNoc
         )
     }
 
@@ -1103,9 +1152,10 @@ private fun SlippySignalMapCanvas(
             modifier = modifier
                 .clip(MaterialTheme.shapes.medium)
                 .background(bgColor)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
                 .clipToBounds()
                 .onSizeChanged { canvasSize = it }
-                .semantics { contentDescription = s.mapTitle }
+                .semantics { contentDescription = "خريطة تفاعلية للكثافة الحرارية لقوة الإشارة والمسارات" }
         ) {
             Canvas(
                 modifier = Modifier
@@ -1173,7 +1223,7 @@ private fun SlippySignalMapCanvas(
                     gy += gridStep
                 }
 
-                // 2. Render cached OSM tiles
+                // 2. Render cached OSM tiles adapted to current theme (NOC Dark vs Light)
                 for (tx in minTileX..maxTileX) {
                     for (ty in minTileY..maxTileY) {
                         val tile = tileLoader.getCached(zoom, tx, ty) ?: continue
@@ -1183,32 +1233,47 @@ private fun SlippySignalMapCanvas(
                             image = tile,
                             dstOffset = IntOffset(screenX, screenY),
                             dstSize = IntSize(tileSize + 1, tileSize + 1),
-                            colorFilter = ColorFilter.colorMatrix(darkTileMatrix)
+                            colorFilter = ColorFilter.colorMatrix(activeTileMatrix)
                         )
                     }
                 }
 
+                // Subtle low-light NOC contrast scrim over tiles so thermal plumes remain crystal clear
+                if (isDarkNoc) {
+                    drawRect(
+                        color = Color(0xFF040A14).copy(alpha = 0.28f),
+                        size = size
+                    )
+                }
+
                 // 3. Visual Coverage Intensity Heatmap Layer (Aggregated Spatial Clusters)
                 if (layerMode != MapLayerMode.PINS_ONLY) {
-                    val basePlumeRadius = 45.dp.toPx()
+                    val basePlumeRadius = 46.dp.toPx()
                     viewportHeatmap.clusters.forEach { cluster ->
-                        val heatColor = CoverageHeatmapEngine.intensityToHeatColor(cluster.avgIntensity)
+                        val heatColor = CoverageHeatmapEngine.intensityToHeatColor(
+                            intensity = cluster.avgIntensity,
+                            isDarkNoc = isDarkNoc
+                        )
                         val densityBoost = 1f + minOf(cluster.sampleCount - 1, 6) * 0.14f
                         val outerRadius = basePlumeRadius * densityBoost
-                        val coreAlpha = (0.40f + minOf(cluster.sampleCount - 1, 5) * 0.045f).coerceAtMost(0.65f)
+                        val coreAlpha = if (isDarkNoc) {
+                            (0.54f + minOf(cluster.sampleCount - 1, 5) * 0.05f).coerceAtMost(0.80f)
+                        } else {
+                            (0.42f + minOf(cluster.sampleCount - 1, 5) * 0.045f).coerceAtMost(0.66f)
+                        }
 
                         // 3a. Wide ambient plume (smooth coverage diffusion in vicinity)
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colorStops = arrayOf(
-                                    0.0f to heatColor.copy(alpha = coreAlpha * 0.55f),
-                                    0.45f to heatColor.copy(alpha = coreAlpha * 0.25f),
+                                    0.0f to heatColor.copy(alpha = coreAlpha * 0.65f),
+                                    0.48f to heatColor.copy(alpha = coreAlpha * 0.30f),
                                     1.0f to heatColor.copy(alpha = 0f)
                                 ),
                                 center = cluster.screenCenter,
-                                radius = outerRadius * 1.35f
+                                radius = outerRadius * 1.38f
                             ),
-                            radius = outerRadius * 1.35f,
+                            radius = outerRadius * 1.38f,
                             center = cluster.screenCenter
                         )
 
@@ -1217,31 +1282,31 @@ private fun SlippySignalMapCanvas(
                             brush = Brush.radialGradient(
                                 colorStops = arrayOf(
                                     0.0f to heatColor.copy(alpha = coreAlpha),
-                                    0.65f to heatColor.copy(alpha = coreAlpha * 0.45f),
+                                    0.65f to heatColor.copy(alpha = coreAlpha * 0.48f),
                                     1.0f to heatColor.copy(alpha = 0f)
                                 ),
                                 center = cluster.screenCenter,
-                                radius = outerRadius * 0.7f
+                                radius = outerRadius * 0.72f
                             ),
-                            radius = outerRadius * 0.7f,
+                            radius = outerRadius * 0.72f,
                             center = cluster.screenCenter
                         )
 
-                        // 3c. Center focal point & contour ring
+                        // 3c. High-contrast contour ring & non-glare focal point
                         drawCircle(
-                            color = heatColor.copy(alpha = 0.35f),
-                            radius = outerRadius * 0.42f,
+                            color = heatColor.copy(alpha = if (isDarkNoc) 0.55f else 0.40f),
+                            radius = outerRadius * 0.44f,
                             center = cluster.screenCenter,
-                            style = Stroke(width = 1.5.dp.toPx())
+                            style = Stroke(width = 1.6.dp.toPx())
                         )
                         drawCircle(
-                            color = Color.White.copy(alpha = 0.9f),
-                            radius = 3.5.dp.toPx(),
+                            color = nodeHaloColor.copy(alpha = 0.92f),
+                            radius = 4.2.dp.toPx(),
                             center = cluster.screenCenter
                         )
                         drawCircle(
                             color = heatColor,
-                            radius = 2.2.dp.toPx(),
+                            radius = 2.6.dp.toPx(),
                             center = cluster.screenCenter
                         )
                     }
@@ -1249,11 +1314,12 @@ private fun SlippySignalMapCanvas(
 
                 // 4. Traveled Route Gradient Corridors (Chronological Signal Ribbons)
                 if (layerMode == MapLayerMode.HEATMAP_AND_ROUTE) {
-                    val glowWidth = 13.dp.toPx()
+                    val glowWidth = 14.dp.toPx()
                     val coreWidth = 4.5.dp.toPx()
                     viewportHeatmap.routeSegments.forEach { seg ->
+                        val glowAlpha = if (isDarkNoc) 0.34f else 0.22f
                         val glowBrush = Brush.linearGradient(
-                            colors = listOf(seg.startColor.copy(alpha = 0.24f), seg.endColor.copy(alpha = 0.24f)),
+                            colors = listOf(seg.startColor.copy(alpha = glowAlpha), seg.endColor.copy(alpha = glowAlpha)),
                             start = seg.start,
                             end = seg.end
                         )
@@ -1266,7 +1332,7 @@ private fun SlippySignalMapCanvas(
                         )
 
                         val coreBrush = Brush.linearGradient(
-                            colors = listOf(seg.startColor.copy(alpha = 0.92f), seg.endColor.copy(alpha = 0.92f)),
+                            colors = listOf(seg.startColor.copy(alpha = 0.96f), seg.endColor.copy(alpha = 0.96f)),
                             start = seg.start,
                             end = seg.end
                         )
@@ -1279,12 +1345,12 @@ private fun SlippySignalMapCanvas(
                         )
                     }
 
-                    // Route breadcrumb dots
-                    val nodeOuter = 4.2.dp.toPx()
-                    val nodeInner = 2.6.dp.toPx()
+                    // Route breadcrumb dots (dark NOC contrast halo in dark mode avoids harsh white glare)
+                    val nodeOuter = 4.5.dp.toPx()
+                    val nodeInner = 2.8.dp.toPx()
                     viewportHeatmap.routeNodes.forEach { node ->
                         drawCircle(
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = nodeHaloColor.copy(alpha = 0.92f),
                             radius = nodeOuter,
                             center = node.center
                         )
@@ -1303,13 +1369,13 @@ private fun SlippySignalMapCanvas(
                     val screenY = (sy - centerWorldY + halfH).toFloat()
                     if (screenX in -60f..(size.width + 60f) && screenY in -60f..(size.height + 60f)) {
                         val isDead = spot.zoneCategory == ZONE_DEAD
-                        val color = if (isDead) telemetryColors.poor else telemetryColors.excellent
+                        val color = if (isDead) spectrumColors[0] else spectrumColors[3]
                         val isSelected = spot.id == selectedSpotId
 
                         if (layerMode == MapLayerMode.PINS_ONLY) {
                             drawCircle(
                                 brush = Brush.radialGradient(
-                                    colors = listOf(color.copy(alpha = 0.40f), color.copy(alpha = 0.0f)),
+                                    colors = listOf(color.copy(alpha = 0.45f), color.copy(alpha = 0.0f)),
                                     center = Offset(screenX, screenY),
                                     radius = if (isSelected) 36.dp.toPx() else 26.dp.toPx()
                                 ),
@@ -1318,8 +1384,8 @@ private fun SlippySignalMapCanvas(
                             )
                         }
                         drawCircle(
-                            color = Color.White,
-                            radius = if (isSelected) 10.dp.toPx() else 8.dp.toPx(),
+                            color = nodeHaloColor,
+                            radius = if (isSelected) 10.5.dp.toPx() else 8.5.dp.toPx(),
                             center = Offset(screenX, screenY)
                         )
                         drawCircle(
@@ -1337,13 +1403,13 @@ private fun SlippySignalMapCanvas(
                     val sy = (ly - centerWorldY + halfH).toFloat()
                     if (sx in -40f..(size.width + 40f) && sy in -40f..(size.height + 40f)) {
                         drawCircle(
-                            color = telemetryColors.good.copy(alpha = 0.24f),
+                            color = telemetryColors.good.copy(alpha = 0.28f),
                             radius = 20.dp.toPx(),
                             center = Offset(sx, sy)
                         )
                         drawCircle(
-                            color = Color.White,
-                            radius = 8.dp.toPx(),
+                            color = nodeHaloColor,
+                            radius = 8.5.dp.toPx(),
                             center = Offset(sx, sy)
                         )
                         drawCircle(
@@ -1382,17 +1448,17 @@ private fun SlippySignalMapCanvas(
             ) {
                 MapControlOverlayButton(
                     icon = Icons.Rounded.Add,
-                    contentDescription = s.mapZoomInCd,
+                    contentDescription = "تكبير الخريطة",
                     onClick = { onZoomChange(zoom + 1) }
                 )
                 MapControlOverlayButton(
                     icon = Icons.Rounded.Remove,
-                    contentDescription = s.mapZoomOutCd,
+                    contentDescription = "تصغير الخريطة",
                     onClick = { onZoomChange(zoom - 1) }
                 )
                 MapControlOverlayButton(
                     icon = Icons.Rounded.MyLocation,
-                    contentDescription = s.mapMyLocCd,
+                    contentDescription = "العودة لموقعي",
                     onClick = onRecenter
                 )
             }
@@ -1403,8 +1469,8 @@ private fun SlippySignalMapCanvas(
                     .align(Alignment.BottomStart)
                     .padding(8.dp),
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1416,38 +1482,31 @@ private fun SlippySignalMapCanvas(
                     ) {
                         Text(
                             text = "-120",
-                            style = MaterialTheme.typography.labelSmall.tabularMono(),
-                            color = telemetryColors.poor
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = spectrumColors[0]
                         )
                         Box(
                             modifier = Modifier
                                 .width(84.dp)
                                 .height(7.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(
-                                    Brush.horizontalGradient(
-                                        colors = listOf(
-                                            telemetryColors.poor,
-                                            telemetryColors.fair,
-                                            telemetryColors.good,
-                                            telemetryColors.excellent
-                                        )
-                                    )
-                                )
+                                .background(Brush.horizontalGradient(spectrumColors))
                         )
                         Text(
                             text = "-65 dBm",
-                            style = MaterialTheme.typography.labelSmall.tabularMono(),
-                            color = telemetryColors.excellent
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = spectrumColors[3]
                         )
                     }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        LegendDot(s.qualityExcellent, telemetryColors.excellent)
-                        LegendDot(s.mapLegendDead, telemetryColors.poor)
-                        LegendDot(s.mapLegendMyLoc, telemetryColors.good)
+                        LegendDot("ممتازة", spectrumColors[3])
+                        LegendDot("ميتة", spectrumColors[0])
+                        LegendDot("موقعي", telemetryColors.good)
                     }
                 }
             }
@@ -1463,10 +1522,10 @@ private fun MapControlOverlayButton(
 ) {
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier
-            .size(40.dp)
+            .size(44.dp)
             .clickable(onClick = onClick)
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -1504,21 +1563,22 @@ private fun SavedSignalSpotRow(
     onFocusSpot: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val s = appStrings()
     val telemetryColors = LocalTelemetryColors.current
+    val isDarkNoc = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val isDead = spot.zoneCategory == ZONE_DEAD
     val isRoute = spot.zoneCategory == ZONE_ROUTE
     val accent = when {
         isRoute -> CoverageHeatmapEngine.intensityToHeatColor(
-            CoverageHeatmapEngine.normalizeSignalIntensity(spot)
+            intensity = CoverageHeatmapEngine.normalizeSignalIntensity(spot),
+            isDarkNoc = isDarkNoc
         )
         isDead -> telemetryColors.poor
         else -> telemetryColors.excellent
     }
     val titlePrefix = when {
-        isRoute -> s.mapRoutePointPrefix
-        isDead -> s.mapDeadZoneLabel
-        else -> s.mapGoodCoverageLabel
+        isRoute -> "نقطة مسار"
+        isDead -> "منطقة ميتة"
+        else -> "تغطية جيدة"
     }
 
     Surface(
@@ -1557,7 +1617,8 @@ private fun SavedSignalSpotRow(
                         spot.networkType,
                         if (spot.note.isNotBlank()) " • ${spot.note}" else ""
                     ),
-                    style = MaterialTheme.typography.labelSmall.tabularMono(),
+                    fontFamily = JetBrainsMonoFontFamily,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -1567,7 +1628,7 @@ private fun SavedSignalSpotRow(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = s.mapDeleteSpotCd,
+                    contentDescription = "حذف النقطة",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -1584,31 +1645,31 @@ private fun SaveSignalSpotDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
 ) {
-    val s = appStrings()
     var note by remember { mutableStateOf("") }
     val isDead = zoneCategory == ZONE_DEAD
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(if (isDead) s.mapSaveDeadDialogTitle else s.mapSaveGoodDialogTitle)
+            Text(if (isDead) "حفظ منطقة ميتة" else "حفظ نقطة تغطية جيدة")
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = String.format(
                         Locale.US,
-                        "${s.mapCoordsLabel} %.5f, %.5f\n${s.mapCurrentSigLabel} %s",
+                        "الإحداثيات: %.5f, %.5f\nالإشارة الحالية: %s",
                         latitude,
                         longitude,
-                        signalDbm?.let { "$it dBm" } ?: s.unspecified
+                        signalDbm?.let { "$it dBm" } ?: "غير محددة"
                     ),
-                    style = MaterialTheme.typography.bodySmall.tabularMono()
+                    fontFamily = JetBrainsMonoFontFamily,
+                    style = MaterialTheme.typography.bodySmall
                 )
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text(s.mapNoteHint) },
+                    label = { Text("ملاحظة اختيارية (مثلاً: الدور الأرضي، الطريق السريع)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1616,12 +1677,12 @@ private fun SaveSignalSpotDialog(
         },
         confirmButton = {
             Button(onClick = { onConfirm(note.trim()) }) {
-                Text(s.mapSaveSpotBtn)
+                Text("حفظ النقطة")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(s.cancel)
+                Text("إلغاء")
             }
         }
     )

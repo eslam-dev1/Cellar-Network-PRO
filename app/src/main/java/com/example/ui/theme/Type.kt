@@ -137,3 +137,9 @@ val AppTypography = Typography(
         fontFeatureSettings = "tnum"
     )
 )
+
+val TabularMonoStyle = TextStyle(
+    fontFamily = JetBrainsMonoFontFamily,
+    fontFeatureSettings = "tnum"
+)
+

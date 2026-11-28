@@ -37,6 +37,19 @@
     <string name="cd_widget_speed">测速图标</string>
     <string name="field_test_mode_title">工程模式 (Field Test)</string>
     <string name="field_test_mode_subtitle">基站、带宽与运营商的实时射频工程详情</string>
-    <string name="ai_analyst_title">AI 网络智能分析师</string>
-    <string name="ai_analyst_subtitle">通过 AI 实时分析网络性能、信号质量并提供智能优化建议</string>
+    <string name="band_locking_title">频段锁定 (Band Lock)</string>
+    <string name="cd_speed_trend_chart">最近24小时上传与下载速度趋势图</string>
+    <string name="cd_spectrum_analyzer">射频频谱分析仪与无线干扰监测</string>
+    <string name="cd_rsrp_sinr_chart">过去60秒内RSRP与SINR实时走势图</string>
+    <string name="cd_google_maps_towers">谷歌地图邻近基站位置与覆盖扇区图</string>
+    <string name="sim_comparison_title">双SIM卡网络对比</string>
+    <string name="btn_back">返回</string>
+    <string name="dynamic_contrast_title">强光动态对比度</string>
+    <string name="dynamic_contrast_subtitle">根据光线传感器照度动态增强文字和图标对比度以提高强光可读性</string>
+    <string name="sunlight_mode_badge">强光模式</string>
+    <string name="dynamic_contrast_auto">自动（光线传感器）</string>
+    <string name="dynamic_contrast_forced">始终保持高对比度</string>
+    <string name="dynamic_contrast_off">关闭（标准模式）</string>
+    <string name="dynamic_contrast_lux_label">实时照度：</string>
+    <string name="dynamic_contrast_threshold_label">强光模式触发阈值：</string>
 </resources>

@@ -25,6 +25,8 @@ import androidx.core.content.ContextCompat
 import com.example.data.local.NetworkDatabase
 import com.example.data.local.UserPreferences
 import com.example.data.local.UserPreferencesRepository
+import com.example.data.network.BatteryPowerSnapshot
+import com.example.data.network.BatterySaverPolicy
 import com.example.data.network.SignalQuality
 import com.example.data.network.TransportType
 import com.example.service.NetworkMonitorServiceController
@@ -131,11 +133,10 @@ object WidgetDataReader {
                 isCacheFresh &&
                 cachePrefs.getBoolean(KEY_CACHED_BG_ACTIVE, false))
 
-        val effectiveSyncSec = if (batterySaverActive) {
-            45
-        } else {
-            maxOf(userPrefs.refreshIntervalSec * 5, 10)
-        }
+        val effectiveSyncSec = BatterySaverPolicy.effectiveBackgroundSyncIntervalSec(
+            baseRefreshSec = userPrefs.refreshIntervalSec,
+            isBatterySavingActive = batterySaverActive
+        )
 
         val hasPhonePerm = ContextCompat.checkSelfPermission(
             appContext,
@@ -335,7 +336,7 @@ object WidgetDataReader {
         if (!prefs.autoBatterySaverEnabled) return false
 
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        if (powerManager?.isPowerSaveMode == true) return true
+        val systemPowerSave = powerManager?.isPowerSaveMode == true
 
         val batteryIntent = try {
             context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -357,7 +358,16 @@ object WidgetDataReader {
             status == BatteryManager.BATTERY_STATUS_FULL ||
             plugged > 0
 
-        return !isCharging && pct <= prefs.lowBatteryThresholdPercent
+        return BatterySaverPolicy.isBatterySaverActive(
+            battery = BatteryPowerSnapshot(
+                batteryPercent = pct,
+                isCharging = isCharging,
+                isSystemPowerSaveMode = systemPowerSave
+            ),
+            autoEnabled = prefs.autoBatterySaverEnabled,
+            lowBatteryThresholdPercent = prefs.lowBatteryThresholdPercent,
+            forceMode = prefs.forceBatterySaverMode
+        )
     }
 
     private fun dbmToLevel(dbm: Int): Int = when {

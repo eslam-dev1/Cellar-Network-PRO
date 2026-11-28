@@ -96,7 +96,6 @@ import com.example.data.network.PreferredNetworkTarget
 import com.example.ui.NetworkUiState
 import com.example.ui.components.PreferredNetworkToggleCard
 import com.example.ui.components.formatDataSize
-import com.example.ui.i18n.appStrings
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalTelemetryColors
 
@@ -105,6 +104,7 @@ import com.example.ui.theme.LocalTelemetryColors
 fun QuickSettingsScreen(
     state: NetworkUiState,
     onOpenDataUsageMonitor: () -> Unit,
+    onOpenSimComparison: () -> Unit = {},
     onSelectPreferredNetworkMode: (PreferredNetworkTarget) -> Unit,
     onStartQuickNetworkReset: () -> Unit,
     onSetQuickSettingsOrder: (List<String>) -> Unit,
@@ -114,7 +114,6 @@ fun QuickSettingsScreen(
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val s = appStrings()
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val snapshot = state.telemetry
@@ -148,15 +147,26 @@ fun QuickSettingsScreen(
         telemetryColors,
         context,
         onOpenDataUsageMonitor,
-        onStartQuickNetworkReset,
-        s
+        onOpenSimComparison,
+        onStartQuickNetworkReset
     ) {
         listOf(
             QuickIntentItem(
+                id = "qs_dual_sim_comparison",
+                category = "شبكة الجوال",
+                title = "مقارنة سرعة وتغطية الشريحتين SIM",
+                description = "قياس مباشر للشريحتين في نفس الموقع والوقت لتحديد الشبكة الأفضل أداءً",
+                intentLabel = "In-App • Dual-SIM Benchmark",
+                icon = Icons.Rounded.SimCard,
+                accent = telemetryColors.good,
+                testTag = "qs_dual_sim_comparison",
+                onClick = onOpenSimComparison
+            ),
+            QuickIntentItem(
                 id = "qs_quick_reset",
-                category = s.qsCatSignalBoost,
-                title = s.quickNetworkResetBtn,
-                description = s.qsItemResetDesc,
+                category = "تنشيط الإشارة",
+                title = "إعادة تعيين الشبكة السريعة",
+                description = "معالج وضع الطيران مع عداد زمني ومقارنة قوة الإشارة قبل وبعد",
                 intentLabel = "Quick Reset • ACTION_AIRPLANE_MODE",
                 icon = Icons.Rounded.AirplanemodeActive,
                 accent = telemetryColors.poor,
@@ -165,9 +175,9 @@ fun QuickSettingsScreen(
             ),
             QuickIntentItem(
                 id = "qs_inapp_data_usage",
-                category = s.qsCatDataLimits,
-                title = s.qsItemDataUsageTitle,
-                description = s.qsItemDataUsageDesc,
+                category = "بيانات وحدود",
+                title = "مراقب التطبيقات والحدود (رسوم بيانية)",
+                description = "تحليل استهلاك كل تطبيق بصرياً وإدارة حد الباقة الشهري",
                 intentLabel = "In-App Charts • NetworkStatsManager",
                 icon = Icons.Rounded.PieChart,
                 accent = telemetryColors.download,
@@ -176,9 +186,9 @@ fun QuickSettingsScreen(
             ),
             QuickIntentItem(
                 id = "qs_mobile_network",
-                category = s.qsCatMobileNet,
-                title = s.tileMobileTitle,
-                description = s.qsItemMobileDesc,
+                category = "شبكة الجوال",
+                title = "إعدادات شبكة الجوال",
+                description = "فتح صفحة شبكة المحمول وتفضيل 5G/4G/LTE وتفعيل البيانات",
                 intentLabel = "ACTION_DATA_ROAMING_SETTINGS",
                 icon = Icons.Rounded.SimCard,
                 accent = telemetryColors.excellent,
@@ -187,9 +197,9 @@ fun QuickSettingsScreen(
             ),
             QuickIntentItem(
                 id = "qs_internet_panel",
-                category = s.qsCatMobileNet,
-                title = s.quickInternetPanelBtn,
-                description = s.qsItemPanelDesc,
+                category = "شبكة الجوال",
+                title = "لوحة الاتصال السريعة",
+                description = "نافذة النظام الفورية لتبديل بيانات الجوال والواي فاي",
                 intentLabel = "Panel.ACTION_INTERNET_CONNECTIVITY",
                 icon = Icons.Rounded.Tune,
                 accent = telemetryColors.good,
@@ -198,9 +208,9 @@ fun QuickSettingsScreen(
             ),
             QuickIntentItem(
                 id = "qs_operator",
-                category = s.qsCatMobileNet,
-                title = s.tileOperatorTitle,
-                description = s.qsItemOperatorDesc,
+                category = "شبكة الجوال",
+                title = "اختيار مشغل الشبكة",
+                description = "البحث اليدوي أو التلقائي عن شبكات الجوال المتاحة",
                 intentLabel = "ACTION_NETWORK_OPERATOR_SETTINGS",
                 icon = Icons.Rounded.CellTower,
                 accent = Color(0xFF8B7BFF),
@@ -209,9 +219,9 @@ fun QuickSettingsScreen(
             ),
             QuickIntentItem(
                 id = "qs_apn",
-                category = s.qsCatMobileNet,
-                title = s.tileApnTitle,
-                description = s.qsItemApnDesc,
+                category = "شبكة الجوال",
+                title = "إعدادات نقاط الوصول (APN)",
+                description = "إدارة وتعديل إعدادات بوابة الإنترنت والوسائط للشريحة",
                 intentLabel = "ACTION_APN_SETTINGS",
                 icon = Icons.Rounded.Router,
                 accent = telemetryColors.fair,
@@ -220,9 +230,9 @@ fun QuickSettingsScreen(
             ),
             QuickIntentItem(
                 id = "qs_radio_info",
-                category = s.qsCatRadioAdv,
-                title = s.qsItemRadioTitle,
-                description = s.qsItemRadioDesc,
+                category = "راديو متقدم",
+                title = "قائمة معلومات الراديو المخفية",
+                description = "فتح إعدادات الراديو المتقدمة لاختبار الشبكة وقفل NR/LTE",
                 intentLabel = "RadioInfo",
                 icon = Icons.Rounded.SettingsInputAntenna,
                 accent = telemetryColors.excellent,
@@ -231,9 +241,9 @@ fun QuickSettingsScreen(
             ),
             QuickIntentItem(
                 id = "qs_dialer_code",
-                category = s.qsCatRadioAdv,
-                title = s.qsItemDialerTitle,
-                description = s.qsItemDialerDesc,
+                category = "راديو متقدم",
+                title = "كود فحص الهاتف الهندسي",
+                description = "تجهيز كود *#*#4636#*#* في تطبيق الاتصال",
                 intentLabel = "*#*#4636#*#*",
                 icon = Icons.Rounded.Dialpad,
                 accent = telemetryColors.good,
@@ -242,9 +252,9 @@ fun QuickSettingsScreen(
             ),
             QuickIntentItem(
                 id = "qs_data_usage_sys",
-                category = s.qsCatDataLimits,
-                title = s.qsItemSysDataTitle,
-                description = s.qsItemSysDataDesc,
+                category = "بيانات وحدود",
+                title = "إعدادات استهلاك بيانات النظام",
+                description = "عرض تقارير استهلاك بيانات الجوال والواي فاي وتحديد حد التحذير الشهري",
                 intentLabel = "ACTION_DATA_USAGE_SETTINGS",
                 icon = Icons.Rounded.DataUsage,
                 accent = telemetryColors.good,
@@ -253,9 +263,9 @@ fun QuickSettingsScreen(
             ),
             QuickIntentItem(
                 id = "qs_data_saver",
-                category = s.qsCatDataLimits,
-                title = s.qsItemDataSaverTitle,
-                description = s.qsItemDataSaverDesc,
+                category = "بيانات وحدود",
+                title = "موفر البيانات وتقييد الخلفية",
+                description = "إدارة صلاحية استهلاك البيانات للتطبيقات في الخلفية",
                 intentLabel = "ACTION_IGNORE_BACKGROUND_DATA",
                 icon = Icons.Rounded.DataSaverOn,
                 accent = telemetryColors.excellent,
@@ -264,9 +274,9 @@ fun QuickSettingsScreen(
             ),
             QuickIntentItem(
                 id = "qs_roaming",
-                category = s.qsCatRoamingAirplane,
-                title = s.qsItemRoamingTitle,
-                description = s.qsItemRoamingDesc,
+                category = "تجوال وطيران",
+                title = "إعدادات تجوال البيانات",
+                description = "التحكم المباشر في تفعيل أو تعطيل تجوال البيانات الدولي",
                 intentLabel = "ACTION_DATA_ROAMING_SETTINGS",
                 icon = Icons.Rounded.Public,
                 accent = telemetryColors.fair,
@@ -275,9 +285,9 @@ fun QuickSettingsScreen(
             ),
             QuickIntentItem(
                 id = "qs_airplane",
-                category = s.qsCatRoamingAirplane,
-                title = s.qsItemAirplaneTitle,
-                description = s.qsItemAirplaneDesc,
+                category = "تجوال وطيران",
+                title = "وضع الطيران (تنشيط الإشارة)",
+                description = "فتح مفتاح وضع الطيران لإعادة ربط المودم بأقرب برج",
                 intentLabel = "ACTION_AIRPLANE_MODE_SETTINGS",
                 icon = Icons.Rounded.AirplanemodeActive,
                 accent = telemetryColors.poor,
@@ -286,9 +296,9 @@ fun QuickSettingsScreen(
             ),
             QuickIntentItem(
                 id = "qs_wireless",
-                category = s.qsCatWirelessVpn,
-                title = s.qsItemWirelessTitle,
-                description = s.qsItemWirelessDesc,
+                category = "لاسلكي و VPN",
+                title = "إعدادات الشبكة والإنترنت العامة",
+                description = "الوصول لإعدادات الـ DNS الخاص ونقطة الاتصال والربط",
                 intentLabel = "ACTION_WIRELESS_SETTINGS",
                 icon = Icons.Rounded.SettingsEthernet,
                 accent = Color(0xFF00C8FF),
@@ -297,9 +307,9 @@ fun QuickSettingsScreen(
             ),
             QuickIntentItem(
                 id = "qs_wifi",
-                category = s.qsCatWirelessVpn,
-                title = s.tileWifiTitle,
-                description = s.qsItemWifiDesc,
+                category = "لاسلكي و VPN",
+                title = "إعدادات الواي فاي",
+                description = "عرض الشبكات اللاسلكية المتاحة وخصائص الاتصال",
                 intentLabel = "ACTION_WIFI_SETTINGS",
                 icon = Icons.Rounded.Wifi,
                 accent = telemetryColors.good,
@@ -308,9 +318,9 @@ fun QuickSettingsScreen(
             ),
             QuickIntentItem(
                 id = "qs_vpn",
-                category = s.qsCatWirelessVpn,
-                title = s.qsItemVpnTitle,
-                description = s.qsItemVpnDesc,
+                category = "لاسلكي و VPN",
+                title = "إعدادات VPN",
+                description = "إدارة أنفاق الشبكة الخاصة الافتراضية وحالة التشفير",
                 intentLabel = "ACTION_VPN_SETTINGS",
                 icon = Icons.Rounded.VpnLock,
                 accent = Color(0xFF38BDF8),
@@ -321,7 +331,10 @@ fun QuickSettingsScreen(
     }
 
     val orderedAllItems = remember(workingOrder, catalogMap) {
-        workingOrder.mapNotNull { catalogMap[it] }
+        val ordered = workingOrder.mapNotNull { catalogMap[it] }
+        val orderedIds = workingOrder.toSet()
+        val missing = catalogMap.values.filter { it.id !in orderedIds }
+        missing + ordered
     }
 
     val visibleItems = remember(
@@ -356,7 +369,7 @@ fun QuickSettingsScreen(
         val next = favs + others
         workingOrder = next
         onSetQuickSettingsOrder(next)
-        onShowMessage(s.qsFavsPromotedMsg)
+        onShowMessage("تم ترتيب الاختصارات المفضلة في المقدمة")
     }
 
     val latestWorkingOrder by rememberUpdatedState(workingOrder)
@@ -396,14 +409,19 @@ fun QuickSettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         StatusChip(
-                            label = s.qsRoamingLabel,
-                            value = if (snapshot.isRoaming) s.active else s.stopped,
+                            label = "التجوال",
+                            value = if (snapshot.isRoaming) "نشط" else "متوقف",
                             accent = if (snapshot.isRoaming) telemetryColors.fair else telemetryColors.excellent,
                             modifier = Modifier.weight(1f)
                         )
                         StatusChip(
-                            label = s.qsDataSaverLabel,
-                            value = snapshot.dataSaverState.localizedLabel(s),
+                            label = "موفر البيانات",
+                            value = when (snapshot.dataSaverState) {
+                                DataSaverState.ENABLED -> "مفعّل"
+                                DataSaverState.WHITELISTED -> "مستثنى"
+                                DataSaverState.DISABLED -> "معطّل"
+                                DataSaverState.UNAVAILABLE -> "--"
+                            },
                             accent = if (snapshot.dataSaverState == DataSaverState.ENABLED) {
                                 telemetryColors.fair
                             } else {
@@ -412,7 +430,7 @@ fun QuickSettingsScreen(
                             modifier = Modifier.weight(1f)
                         )
                         StatusChip(
-                            label = s.qsSessionDataLabel,
+                            label = "بيانات الجلسة",
                             value = formatDataSize(snapshot.sessionMobileRxBytes + snapshot.sessionMobileTxBytes),
                             accent = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f)
@@ -467,14 +485,14 @@ fun QuickSettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = s.qsCustomizableTitle,
+                                text = "اختصارات الشبكة القابلة للتخصيص",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             val activeCount = orderedAllItems.count { it.id !in prefs.hiddenQuickSettingIds }
                             val favCount = prefs.favoriteQuickSettingIds.size
                             Text(
-                                text = "$activeCount ${s.qsActiveOfWord} ${orderedAllItems.size} • $favCount ${s.qsFavCountWord}",
+                                text = "$activeCount نشط من ${orderedAllItems.size} • $favCount مفضلة",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -487,7 +505,7 @@ fun QuickSettingsScreen(
                                 onClick = {
                                     onSetQuickSettingsOrder(workingOrder)
                                     isEditMode = false
-                                    onShowMessage(s.qsOrderSavedMsg)
+                                    onShowMessage("تم حفظ ترتيب الاختصارات")
                                 },
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                 modifier = Modifier
@@ -496,7 +514,7 @@ fun QuickSettingsScreen(
                             ) {
                                 Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(s.save)
+                                Text("حفظ")
                             }
                         } else {
                             FilledTonalButton(
@@ -508,7 +526,7 @@ fun QuickSettingsScreen(
                             ) {
                                 Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(s.qsCustomizeMode)
+                                Text("تخصيص وترتيب")
                             }
                         }
                     }
@@ -521,7 +539,7 @@ fun QuickSettingsScreen(
                             FilterChip(
                                 selected = !showFavoritesOnly,
                                 onClick = { showFavoritesOnly = false },
-                                label = { Text(s.qsAllEnabledChip) },
+                                label = { Text("جميع المفعّلة") },
                                 modifier = Modifier.testTag("qs_filter_all")
                             )
                             FilterChip(
@@ -534,7 +552,7 @@ fun QuickSettingsScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
-                                label = { Text("${s.qsFavorites} (${prefs.favoriteQuickSettingIds.size})") },
+                                label = { Text("المفضلة (${prefs.favoriteQuickSettingIds.size})") },
                                 modifier = Modifier.testTag("qs_filter_favorites")
                             )
                         }
@@ -543,7 +561,7 @@ fun QuickSettingsScreen(
                     AnimatedVisibility(visible = isEditMode) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = s.qsEditHint,
+                                text = "اسحب أيقونة ☰ أو استخدم الأسهم لإعادة الترتيب، واضغط ★ لتمييز المفضلة أو رمز العين لإخفاء الاختصار.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -565,7 +583,7 @@ fun QuickSettingsScreen(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text(s.qsPromoteFavsBtn, style = MaterialTheme.typography.labelMedium)
+                                        Text("تقديم المفضلة للأعلى", style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                                 TextButton(
@@ -573,7 +591,7 @@ fun QuickSettingsScreen(
                                         onResetQuickSettingsCustomization()
                                         isEditMode = false
                                         showFavoritesOnly = false
-                                        onShowMessage(s.qsDefaultRestoredMsg)
+                                        onShowMessage("تمت استعادة الترتيب الافتراضي")
                                     },
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
@@ -585,7 +603,7 @@ fun QuickSettingsScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(s.qsResetOrder, style = MaterialTheme.typography.labelMedium)
+                                    Text("استعادة الافتراضي", style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }
@@ -673,9 +691,9 @@ fun QuickSettingsScreen(
                     ) {
                         Text(
                             text = if (showFavoritesOnly) {
-                                s.qsNoFavorites
+                                "لم تقم بتحديد أي اختصارات مفضلة بعد. ادخل وضع التخصيص واضغط ★ بجانب الاختصارات المهمة."
                             } else {
-                                s.qsAllHiddenEmpty
+                                "تم إخفاء جميع الاختصارات حالياً. افتح وضع التخصيص لإظهارها."
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -683,7 +701,7 @@ fun QuickSettingsScreen(
                         FilledTonalButton(onClick = { isEditMode = true }) {
                             Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(s.qsOpenCustomizeBtn)
+                            Text("فتح وضع التخصيص")
                         }
                     }
                 }
@@ -767,7 +785,6 @@ private fun ReorderableQuickSettingRow(
     onDragEnd: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val s = appStrings()
     val telemetryColors = LocalTelemetryColors.current
 
     Surface(
@@ -824,7 +841,7 @@ private fun ReorderableQuickSettingRow(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.DragHandle,
-                    contentDescription = "${s.qsDragCdPrefix} ${item.title}",
+                    contentDescription = "اسحب لإعادة ترتيب ${item.title}",
                     tint = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -855,7 +872,7 @@ private fun ReorderableQuickSettingRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${index + 1}. ${item.category}" + if (isHidden) " • ${s.qsHiddenBadge}" else "",
+                    text = "${index + 1}. ${item.category}" + if (isHidden) " • مخفي" else "",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -873,7 +890,7 @@ private fun ReorderableQuickSettingRow(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.KeyboardArrowUp,
-                    contentDescription = "${s.qsMoveUpCdPrefix} ${item.title}"
+                    contentDescription = "نقل ${item.title} للأعلى"
                 )
             }
 
@@ -886,7 +903,7 @@ private fun ReorderableQuickSettingRow(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = "${s.qsMoveDownCdPrefix} ${item.title}"
+                    contentDescription = "نقل ${item.title} للأسفل"
                 )
             }
 
@@ -899,7 +916,7 @@ private fun ReorderableQuickSettingRow(
             ) {
                 Icon(
                     imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Outlined.StarOutline,
-                    contentDescription = if (isFavorite) s.qsRemoveFavCd else s.qsAddFavCd,
+                    contentDescription = if (isFavorite) "إزالة من المفضلة" else "إضافة للمفضلة",
                     tint = if (isFavorite) telemetryColors.fair else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -913,7 +930,7 @@ private fun ReorderableQuickSettingRow(
             ) {
                 Icon(
                     imageVector = if (isHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                    contentDescription = if (isHidden) s.qsShowShortcutCd else s.qsHideShortcutCd,
+                    contentDescription = if (isHidden) "إظهار الاختصار" else "إخفاء الاختصار",
                     tint = if (isHidden) telemetryColors.poor else MaterialTheme.colorScheme.primary
                 )
             }
@@ -965,7 +982,6 @@ private fun QuickIntentActionCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val s = appStrings()
     val telemetryColors = LocalTelemetryColors.current
 
     Surface(
@@ -1023,7 +1039,7 @@ private fun QuickIntentActionCard(
                     if (isFavorite) {
                         Icon(
                             imageVector = Icons.Rounded.Star,
-                            contentDescription = s.qsFavShortcutCd,
+                            contentDescription = "اختصار مفضل",
                             tint = telemetryColors.fair,
                             modifier = Modifier.size(15.dp)
                         )
@@ -1052,7 +1068,7 @@ private fun QuickIntentActionCard(
 
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                contentDescription = "${s.qsOpenAction} ${item.title}",
+                contentDescription = "فتح ${item.title}",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )

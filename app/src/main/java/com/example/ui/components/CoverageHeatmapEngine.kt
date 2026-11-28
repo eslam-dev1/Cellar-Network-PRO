@@ -100,10 +100,23 @@ data class CoverageAnalytics(
 
 object CoverageHeatmapEngine {
 
-    private val ColorWeak = Color(0xFFFF3B5C)      // -120 dBm (Dead / Critical)
-    private val ColorFair = Color(0xFFFFB020)      // -100 dBm (Fair)
-    private val ColorGood = Color(0xFF00C8FF)      // -83 dBm (Good)
-    private val ColorStrong = Color(0xFF00E5A3)    // -65 dBm (Excellent)
+    // High-contrast NOC Dark / Low-Light thermal spectrum (avoids muddy midtones & low-light glare)
+    private val DarkColorWeak = Color(0xFFFF4D6D)      // -120 dBm (Dead / Critical)
+    private val DarkColorFair = Color(0xFFFFC83D)      // -100 dBm (Fair)
+    private val DarkColorGood = Color(0xFF22D3EE)      // -83 dBm (Good)
+    private val DarkColorStrong = Color(0xFF14F1B2)    // -65 dBm (Excellent)
+
+    // Saturated daytime thermal spectrum for Light Mode readability
+    private val LightColorWeak = Color(0xFFD91E43)
+    private val LightColorFair = Color(0xFFD97706)
+    private val LightColorGood = Color(0xFF0284C7)
+    private val LightColorStrong = Color(0xFF059669)
+
+    fun heatSpectrumColors(isDarkNoc: Boolean = true): List<Color> = if (isDarkNoc) {
+        listOf(DarkColorWeak, DarkColorFair, DarkColorGood, DarkColorStrong)
+    } else {
+        listOf(LightColorWeak, LightColorFair, LightColorGood, LightColorStrong)
+    }
 
     fun normalizeSignalIntensity(spot: SignalSpotEntity): Float {
         val dbm = spot.signalDbm
@@ -117,12 +130,16 @@ object CoverageHeatmapEngine {
         }
     }
 
-    fun intensityToHeatColor(intensity: Float): Color {
+    fun intensityToHeatColor(intensity: Float, isDarkNoc: Boolean = true): Color {
         val t = intensity.coerceIn(0f, 1f)
+        val weak = if (isDarkNoc) DarkColorWeak else LightColorWeak
+        val fair = if (isDarkNoc) DarkColorFair else LightColorFair
+        val good = if (isDarkNoc) DarkColorGood else LightColorGood
+        val strong = if (isDarkNoc) DarkColorStrong else LightColorStrong
         return when {
-            t < 0.35f -> lerp(ColorWeak, ColorFair, t / 0.35f)
-            t < 0.68f -> lerp(ColorFair, ColorGood, (t - 0.35f) / 0.33f)
-            else -> lerp(ColorGood, ColorStrong, (t - 0.68f) / 0.32f)
+            t < 0.35f -> lerp(weak, fair, t / 0.35f)
+            t < 0.68f -> lerp(fair, good, (t - 0.35f) / 0.33f)
+            else -> lerp(good, strong, (t - 0.68f) / 0.32f)
         }
     }
 
@@ -206,7 +223,8 @@ object CoverageHeatmapEngine {
         canvasWidth: Float,
         canvasHeight: Float,
         zoom: Int,
-        cellSizePx: Float
+        cellSizePx: Float,
+        isDarkNoc: Boolean = true
     ): ViewportHeatmapRenderData {
         if (spots.isEmpty() || canvasWidth <= 0f || canvasHeight <= 0f) {
             return ViewportHeatmapRenderData(emptyList(), emptyList(), emptyList())
@@ -233,7 +251,7 @@ object CoverageHeatmapEngine {
                 spot = spot,
                 offset = Offset(sx, sy),
                 intensity = intensity,
-                color = intensityToHeatColor(intensity)
+                color = intensityToHeatColor(intensity, isDarkNoc = isDarkNoc)
             )
         }
 

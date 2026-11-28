@@ -1,33 +1,185 @@
 package com.example.data.network
 
-import com.example.ui.i18n.AppStrings
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.TelephonyNetworkSpecifier
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.CacheControl
+import okhttp3.Dns
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okio.BufferedSink
+import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
+import kotlin.coroutines.resume
+
+data class SimNetworkBindResult(
+    val network: Network?,
+    val callback: ConnectivityManager.NetworkCallback?,
+    val isBoundToSubscription: Boolean,
+    val usedDefaultCellularFallback: Boolean,
+    val failureReason: String? = null
+)
 
 class NetworkSpeedTestRunner {
 
-    private val client = OkHttpClient.Builder()
+    private val defaultClient = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
         .writeTimeout(25, TimeUnit.SECONDS)
         .build()
 
+    private fun clientFor(targetNetwork: Network?): OkHttpClient {
+        if (targetNetwork == null) return defaultClient
+        return OkHttpClient.Builder()
+            .socketFactory(targetNetwork.socketFactory)
+            .dns(object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> {
+                    return targetNetwork.getAllByName(hostname).toList()
+                }
+            })
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .writeTimeout(25, TimeUnit.SECONDS)
+            .build()
+    }
+
+    suspend fun bindCellularNetworkForSubscription(
+        context: Context,
+        subscriptionId: Int,
+        isDefaultData: Boolean
+    ): SimNetworkBindResult = withContext(Dispatchers.IO) {
+        val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return@withContext SimNetworkBindResult(
+                network = null,
+                callback = null,
+                isBoundToSubscription = false,
+                usedDefaultCellularFallback = false,
+                failureReason = "خدمة إدارة الاتصال غير متاحة على هذا الجهاز"
+            )
+
+        if (subscriptionId >= 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val specRequest = NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .setNetworkSpecifier(
+                    TelephonyNetworkSpecifier.Builder()
+                        .setSubscriptionId(subscriptionId)
+                        .build()
+                )
+                .build()
+            val (boundNet, boundCb) = awaitRequestedNetwork(cm, specRequest, timeoutMs = 5500L)
+            if (boundNet != null) {
+                return@withContext SimNetworkBindResult(
+                    network = boundNet,
+                    callback = boundCb,
+                    isBoundToSubscription = true,
+                    usedDefaultCellularFallback = false
+                )
+            }
+        }
+
+        if (isDefaultData) {
+            val cellularRequest = NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            val (cellNet, cellCb) = awaitRequestedNetwork(cm, cellularRequest, timeoutMs = 4500L)
+            if (cellNet != null) {
+                return@withContext SimNetworkBindResult(
+                    network = cellNet,
+                    callback = cellCb,
+                    isBoundToSubscription = false,
+                    usedDefaultCellularFallback = true
+                )
+            }
+            return@withContext SimNetworkBindResult(
+                network = null,
+                callback = null,
+                isBoundToSubscription = false,
+                usedDefaultCellularFallback = false,
+                failureReason = "تعذر ربط مسار بيانات الجوال — تأكد من تفعيل بيانات الهاتف لهذه الشريحة"
+            )
+        }
+
+        SimNetworkBindResult(
+            network = null,
+            callback = null,
+            isBoundToSubscription = false,
+            usedDefaultCellularFallback = false,
+            failureReason = "وضع الشريحتين (DSDS) يشغّل بيانات شريحة واحدة فقط في نفس الوقت — بدّل بيانات الجوال لهذه الشريحة من الإعدادات لإتمام قياس سرعتها"
+        )
+    }
+
+    fun releaseBoundNetwork(context: Context, callback: ConnectivityManager.NetworkCallback?) {
+        if (callback == null) return
+        val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return
+        try {
+            cm.unregisterNetworkCallback(callback)
+        } catch (_: Exception) {
+        }
+    }
+
+    private suspend fun awaitRequestedNetwork(
+        cm: ConnectivityManager,
+        request: NetworkRequest,
+        timeoutMs: Long
+    ): Pair<Network?, ConnectivityManager.NetworkCallback?> {
+        var registeredCallback: ConnectivityManager.NetworkCallback? = null
+        val net = withTimeoutOrNull(timeoutMs) {
+            suspendCancellableCoroutine { cont ->
+                val callback = object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        if (cont.isActive) cont.resume(network)
+                    }
+
+                    override fun onUnavailable() {
+                        if (cont.isActive) cont.resume(null)
+                    }
+                }
+                registeredCallback = callback
+                try {
+                    cm.requestNetwork(request, callback)
+                } catch (_: Exception) {
+                    if (cont.isActive) cont.resume(null)
+                }
+                cont.invokeOnCancellation {
+                    try {
+                        cm.unregisterNetworkCallback(callback)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
+        if (net == null && registeredCallback != null) {
+            try {
+                cm.unregisterNetworkCallback(registeredCallback!!)
+            } catch (_: Exception) {
+            }
+            return null to null
+        }
+        return net to registeredCallback
+    }
+
     suspend fun runSpeedTest(
         downloadSizeMb: Int = 2,
-        languageCode: String = "ar",
+        targetNetwork: Network? = null,
         onProgress: (SpeedTestProgress) -> Unit
     ): SpeedTestProgress = withContext(Dispatchers.IO) {
-        val lang = AppStrings.resolveLanguage(languageCode)
+        val activeClient = clientFor(targetNetwork)
         val downloadBytesTarget = (downloadSizeMb.coerceIn(1, 5) * 1_048_576L)
         val uploadBytesTarget = when (downloadSizeMb) {
             1 -> 262_144L // 256 KB
@@ -39,20 +191,11 @@ class NetworkSpeedTestRunner {
             phase = SpeedTestPhase.PING,
             progressFraction = 0.05f,
             serverLabel = "Cloudflare Edge",
-            statusMessage = when (lang) {
-                "en" -> "Measuring initial ping latency..."
-                "zh" -> "正在测量初始延迟..."
-                "ru" -> "Измерение начальной задержки..."
-                "hi" -> "प्रारंभिक पिंग लेटेंसी मापी जा रही है..."
-                "es" -> "Midiendo la latencia de ping inicial..."
-                "tr" -> "İlk ping gecikmesi ölçülüyor..."
-                "fr" -> "Mesure de la latence ping initiale..."
-                else -> "جارٍ قياس زمن الاستجابة الأولي..."
-            }
+            statusMessage = "جارٍ قياس زمن الاستجابة الأولي..."
         )
         onProgress(current)
 
-        val pingMs = measurePingMs()
+        val pingMs = measurePingMs(activeClient)
         coroutineContext.ensureActive()
 
         // 1. Download phase (fetch a small test file and stream chunks)
@@ -61,20 +204,11 @@ class NetworkSpeedTestRunner {
             progressFraction = 0f,
             pingMs = pingMs,
             currentLiveMbps = 0.0,
-            statusMessage = when (lang) {
-                "en" -> "Downloading test payload (${downloadSizeMb} MB)..."
-                "zh" -> "正在下载测试数据包 (${downloadSizeMb} MB)..."
-                "ru" -> "Загрузка тестового файла (${downloadSizeMb} MB)..."
-                "hi" -> "परीक्षण डेटा डाउनलोड हो रहा है (${downloadSizeMb} MB)..."
-                "es" -> "Descargando carga de prueba (${downloadSizeMb} MB)..."
-                "tr" -> "Test verisi indiriliyor (${downloadSizeMb} MB)..."
-                "fr" -> "Téléchargement de la charge de test (${downloadSizeMb} Mo)..."
-                else -> "جارٍ تنزيل ملف اختبار (${downloadSizeMb} MB)..."
-            }
+            statusMessage = "جارٍ تنزيل ملف اختبار (${downloadSizeMb} MB)..."
         )
         onProgress(current)
 
-        val downloadResult = measureDownloadSpeed(downloadBytesTarget) { fraction, liveMbps, bytes ->
+        val downloadResult = measureDownloadSpeed(activeClient, downloadBytesTarget) { fraction, liveMbps, bytes ->
             onProgress(
                 current.copy(
                     progressFraction = fraction,
@@ -91,16 +225,7 @@ class NetworkSpeedTestRunner {
                 phase = SpeedTestPhase.FAILED,
                 progressFraction = 0f,
                 currentLiveMbps = 0.0,
-                statusMessage = when (lang) {
-                    "en" -> "Could not reach speed test server — check internet connection"
-                    "zh" -> "无法连接测速服务器 — 请检查网络连接"
-                    "ru" -> "Не удалось подключиться к серверу теста скорости — проверьте интернет"
-                    "hi" -> "स्पीड टेस्ट सर्वर तक नहीं पहुँच सके — इंटरनेट कनेक्शन जांचें"
-                    "es" -> "No se pudo conectar al servidor de prueba — comprueba tu conexión"
-                    "tr" -> "Hız testi sunucusuna ulaşılamadı — internet bağlantısını kontrol edin"
-                    "fr" -> "Impossible de joindre le serveur de test — vérifiez votre connexion"
-                    else -> "تعذر الاتصال بخادم اختبار السرعة — تحقق من اتصال الإنترنت"
-                }
+                statusMessage = "تعذر الاتصال بخادم اختبار السرعة — تحقق من اتصال الإنترنت"
             )
             onProgress(failed)
             return@withContext failed
@@ -109,7 +234,6 @@ class NetworkSpeedTestRunner {
         val (finalDownloadMbps, downloadedBytes, usedServer) = downloadResult
 
         // 2. Upload phase (POST small chunked payload)
-        val uploadKb = uploadBytesTarget / 1024
         current = current.copy(
             phase = SpeedTestPhase.UPLOAD,
             progressFraction = 0f,
@@ -117,20 +241,12 @@ class NetworkSpeedTestRunner {
             downloadMbps = finalDownloadMbps,
             downloadedBytes = downloadedBytes,
             serverLabel = usedServer,
-            statusMessage = when (lang) {
-                "en" -> "Uploading test payload ($uploadKb KB)..."
-                "zh" -> "正在上传测试数据 ($uploadKb KB)..."
-                "ru" -> "Отправка тестовых данных ($uploadKb KB)..."
-                "hi" -> "परीक्षण डेटा अपलोड हो रहा है ($uploadKb KB)..."
-                "es" -> "Subiendo carga de prueba ($uploadKb KB)..."
-                "tr" -> "Test verisi yükleniyor ($uploadKb KB)..."
-                "fr" -> "Envoi de la charge de test ($uploadKb Ko)..."
-                else -> "جارٍ رفع بيانات الاختبار ($uploadKb KB)..."
-            }
+            statusMessage = "جارٍ رفع بيانات الاختبار (${uploadBytesTarget / 1024} KB)..."
         )
         onProgress(current)
 
         val uploadResult = measureUploadSpeed(
+            activeClient = activeClient,
             totalBytes = uploadBytesTarget,
             preferFallbackServer = usedServer != "Cloudflare Edge"
         ) { fraction, liveMbps, bytes ->
@@ -159,27 +275,9 @@ class NetworkSpeedTestRunner {
             uploadedBytes = uploadedBytes,
             serverLabel = usedServer,
             statusMessage = if (finalUploadMbps != null) {
-                when (lang) {
-                    "en" -> "Download and upload test completed via $usedServer"
-                    "zh" -> "已通过 $usedServer 完成下载与上传测速"
-                    "ru" -> "Тест загрузки и отдачи завершён через $usedServer"
-                    "hi" -> "$usedServer के माध्यम से डाउनलोड और अपलोड परीक्षण पूर्ण हुआ"
-                    "es" -> "Prueba de descarga y subida completada mediante $usedServer"
-                    "tr" -> "İndirme ve yükleme testi $usedServer üzerinden tamamlandı"
-                    "fr" -> "Test de téléchargement et d'envoi terminé via $usedServer"
-                    else -> "اكتمل اختبار التنزيل والرفع بنجاح عبر $usedServer"
-                }
+                "اكتمل اختبار التنزيل والرفع بنجاح عبر $usedServer"
             } else {
-                when (lang) {
-                    "en" -> "Download test completed (upload check unavailable on this server)"
-                    "zh" -> "下载测速已完成 (当前服务器无法测算上传速度)"
-                    "ru" -> "Тест загрузки завершён (измерение отдачи недоступно)"
-                    "hi" -> "डाउनलोड परीक्षण पूर्ण (इस सर्वर पर अपलोड जांच उपलब्ध नहीं है)"
-                    "es" -> "Prueba de descarga completada (comprobación de subida no disponible)"
-                    "tr" -> "İndirme testi tamamlandı (bu sunucuda yükleme testi kullanılamıyor)"
-                    "fr" -> "Test de téléchargement terminé (mesure d'envoi indisponible)"
-                    else -> "اكتمل اختبار التنزيل بنجاح (تعذر قياس الرفع على هذا الخادم)"
-                }
+                "اكتمل اختبار التنزيل بنجاح (تعذر قياس الرفع على هذا الخادم)"
             },
             timestampMillis = System.currentTimeMillis()
         )
@@ -187,7 +285,7 @@ class NetworkSpeedTestRunner {
         completed
     }
 
-    private fun measurePingMs(): Double? {
+    private fun measurePingMs(activeClient: OkHttpClient): Double? {
         val urls = listOf(
             "https://speed.cloudflare.com/__down?bytes=0",
             "https://www.gstatic.com/generate_204"
@@ -200,7 +298,7 @@ class NetworkSpeedTestRunner {
                     .head()
                     .build()
                 val startNs = System.nanoTime()
-                client.newCall(req).execute().use { resp ->
+                activeClient.newCall(req).execute().use { resp ->
                     if (resp.isSuccessful || resp.code in 200..399) {
                         return (System.nanoTime() - startNs) / 1_000_000.0
                     }
@@ -212,6 +310,7 @@ class NetworkSpeedTestRunner {
     }
 
     private suspend fun measureDownloadSpeed(
+        activeClient: OkHttpClient,
         targetBytes: Long,
         onChunk: (fraction: Float, liveMbps: Double, bytesRead: Long) -> Unit
     ): Triple<Double, Long, String>? {
@@ -229,7 +328,7 @@ class NetworkSpeedTestRunner {
                     .get()
                     .build()
 
-                client.newCall(request).execute().use { response ->
+                activeClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) return@use
                     val body = response.body ?: return@use
                     val expectedTotal = body.contentLength().takeIf { it > 0 } ?: targetBytes
@@ -271,6 +370,7 @@ class NetworkSpeedTestRunner {
     }
 
     private suspend fun measureUploadSpeed(
+        activeClient: OkHttpClient,
         totalBytes: Long,
         preferFallbackServer: Boolean,
         onChunk: (fraction: Float, liveMbps: Double, bytesSent: Long) -> Unit
@@ -317,7 +417,7 @@ class NetworkSpeedTestRunner {
                     .post(streamingBody)
                     .build()
 
-                client.newCall(request).execute().use { response ->
+                activeClient.newCall(request).execute().use { response ->
                     if (response.isSuccessful && finalSent > 0L) {
                         val totalSec = ((System.nanoTime() - startNs) / 1_000_000_000.0).coerceAtLeast(0.01)
                         val finalMbps = (finalSent * 8.0) / (totalSec * 1_000_000.0)

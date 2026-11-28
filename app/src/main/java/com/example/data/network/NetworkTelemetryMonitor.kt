@@ -416,72 +416,14 @@ class NetworkTelemetryMonitor(
             }
         } else null
 
-        var signalDbm: Int? = null
-        var signalAsu: Int? = null
-        var signalLevel = sig?.level ?: 0
-        var rsrpDbm: Int? = null
-        var rsrqDb: Int? = null
-        var snrDb: Int? = null
-        var cqiVal: Int? = null
-
-        if (sig != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val strengths: List<CellSignalStrength> = sig.cellSignalStrengths
-            val primary = strengths.firstOrNull {
-                it is CellSignalStrengthNr && it.dbm != CellInfo.UNAVAILABLE && it.dbm in -150..-20
-            } ?: strengths.firstOrNull {
-                it is CellSignalStrengthLte && it.dbm != CellInfo.UNAVAILABLE && it.dbm in -150..-20
-            } ?: strengths.firstOrNull {
-                it.dbm != CellInfo.UNAVAILABLE && it.dbm in -150..-20
-            } ?: strengths.firstOrNull()
-
-            if (primary != null) {
-                signalDbm = primary.dbm.takeIf { it != CellInfo.UNAVAILABLE && it in -150..-20 }
-                signalAsu = primary.asuLevel.takeIf { it != CellInfo.UNAVAILABLE && it >= 0 }
-                signalLevel = primary.level.coerceIn(0, 4)
-
-                if (primary is CellSignalStrengthLte) {
-                    rsrpDbm = primary.rsrp.takeIf { it != CellInfo.UNAVAILABLE && it in -150..-30 }
-                    rsrqDb = primary.rsrq.takeIf { it != CellInfo.UNAVAILABLE && it in -35..0 }
-                    snrDb = primary.rssnr.takeIf { it != CellInfo.UNAVAILABLE && it in -25..40 }
-                    cqiVal = primary.cqi.takeIf { it != CellInfo.UNAVAILABLE && it in 0..15 }
-                } else if (primary is CellSignalStrengthNr) {
-                    rsrpDbm = primary.ssRsrp.takeIf { it != CellInfo.UNAVAILABLE && it in -150..-30 }
-                    rsrqDb = primary.ssRsrq.takeIf { it != CellInfo.UNAVAILABLE && it in -35..0 }
-                    snrDb = primary.ssSinr.takeIf { it != CellInfo.UNAVAILABLE && it in -25..40 }
-                }
-            }
-        } else if (sig != null) {
-            @Suppress("DEPRECATION")
-            val gsmAsu = sig.gsmSignalStrength
-            if (gsmAsu in 0..31) {
-                signalAsu = gsmAsu
-                signalDbm = -113 + 2 * gsmAsu
-            } else {
-                @Suppress("DEPRECATION")
-                val cdmaDbm = sig.cdmaDbm
-                if (cdmaDbm in -140..-20) {
-                    signalDbm = cdmaDbm
-                }
-            }
-        }
-
-        // Subscriptions (Dual-SIM)
-        val subscriptions = if (hasPhonePerm && subscriptionManager != null) {
-            try {
-                val defaultDataSubId = SubscriptionManager.getDefaultDataSubscriptionId()
-                subscriptionManager.activeSubscriptionInfoList.orEmpty().map { sub ->
-                    SimSubscriptionSummary(
-                        slotIndex = sub.simSlotIndex + 1,
-                        displayName = sub.displayName?.toString().orEmpty().ifBlank { "SIM ${sub.simSlotIndex + 1}" },
-                        carrierName = sub.carrierName?.toString().orEmpty().ifBlank { carrierName },
-                        countryIso = sub.countryIso?.uppercase().orEmpty().ifBlank { "--" },
-                        isDefaultData = sub.subscriptionId == defaultDataSubId
-                    )
-                }
-            } catch (_: Exception) {
-                emptyList()
-            }
-        } else emptyList()
+        val extracted = extractSignalMetrics(sig)
+        var signalDbm: Int? = extracted.signalDbm
+        val signalAsu: Int? = extracted.signalAsu
+        var signalLevel = extracted.signalLevel
+        val rsrpDbm: Int? = extracted.rsrpDbm
+        val rsrqDb: Int? = extracted.rsrqDb
+        val snrDb: Int? = extracted.snrDb
+        val cqiVal: Int? = extracted.cqiVal
 
         // Cell Towers (throttle expensive modem cell scans in battery-saving mode)
         val shouldScanTowers = !batterySaverActive ||
@@ -559,19 +501,107 @@ class NetworkTelemetryMonitor(
             }
         }
 
-        val signalQuality = when {
-            signalDbm == null -> when (signalLevel) {
-                4 -> SignalQuality.EXCELLENT
-                3 -> SignalQuality.GOOD
-                2 -> SignalQuality.FAIR
-                1 -> SignalQuality.POOR
-                else -> SignalQuality.NONE
+        val signalQuality = resolveSignalQuality(signalDbm, signalLevel)
+
+        // Subscriptions (Dual-SIM with per-SIM RF coverage metrics)
+        val subscriptions = if (hasPhonePerm && subscriptionManager != null) {
+            try {
+                val defaultDataSubId = SubscriptionManager.getDefaultDataSubscriptionId()
+                subscriptionManager.activeSubscriptionInfoList.orEmpty().sortedBy { it.simSlotIndex }.map { sub ->
+                    val isDefault = sub.subscriptionId == defaultDataSubId
+                    val subTm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        try {
+                            telephonyManager.createForSubscriptionId(sub.subscriptionId)
+                        } catch (_: Exception) {
+                            null
+                        }
+                    } else null
+
+                    val subSig = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && subTm != null) {
+                        try {
+                            subTm.signalStrength
+                        } catch (_: Exception) {
+                            null
+                        }
+                    } else null
+                    val subExtracted = extractSignalMetrics(subSig)
+
+                    val subPlmn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        listOfNotNull(sub.mccString, sub.mncString).joinToString("-")
+                    } else ""
+                    val matchingCell = if (subPlmn.isNotBlank()) {
+                        fieldTestCells.firstOrNull { it.isRegistered && it.plmn == subPlmn }
+                            ?: fieldTestCells.firstOrNull { it.plmn == subPlmn }
+                    } else null
+
+                    val subNetTypeInt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && subTm != null) {
+                        try {
+                            subTm.dataNetworkType
+                        } catch (_: Exception) {
+                            TelephonyManager.NETWORK_TYPE_UNKNOWN
+                        }
+                    } else TelephonyManager.NETWORK_TYPE_UNKNOWN
+
+                    val subTech = resolveCellularTechLabel(
+                        subNetTypeInt,
+                        if (isDefault) latestDisplayInfo else null
+                    ).let { label ->
+                        when {
+                            label != "غير محدد" -> label
+                            matchingCell != null -> matchingCell.technology
+                            isDefault -> cellularTechLabel
+                            else -> "--"
+                        }
+                    }
+
+                    val subDbm = subExtracted.signalDbm
+                        ?: matchingCell?.dbm
+                        ?: if (isDefault) signalDbm else null
+                    val subRsrp = subExtracted.rsrpDbm
+                        ?: matchingCell?.rsrpDbm
+                        ?: if (isDefault) rsrpDbm else null
+                    val subRsrq = subExtracted.rsrqDb
+                        ?: matchingCell?.rsrqDb
+                        ?: if (isDefault) rsrqDb else null
+                    val subSinr = subExtracted.snrDb
+                        ?: matchingCell?.sinrDb
+                        ?: if (isDefault) snrDb else null
+                    val subLevel = if (subExtracted.signalLevel > 0) {
+                        subExtracted.signalLevel
+                    } else if (isDefault) {
+                        signalLevel
+                    } else 0
+                    val subBand = matchingCell?.bandLabel
+                        ?: if (isDefault) (fieldTestTelemetry.servingCell?.bandLabel ?: "--") else "--"
+                    val subCarrier = sub.carrierName?.toString().orEmpty()
+                        .ifBlank {
+                            try {
+                                subTm?.networkOperatorName?.takeIf { it.isNotBlank() }
+                            } catch (_: Exception) {
+                                null
+                            } ?: if (isDefault) carrierName else "SIM ${sub.simSlotIndex + 1}"
+                        }
+
+                    SimSubscriptionSummary(
+                        slotIndex = sub.simSlotIndex + 1,
+                        displayName = sub.displayName?.toString().orEmpty().ifBlank { "SIM ${sub.simSlotIndex + 1}" },
+                        carrierName = subCarrier,
+                        countryIso = sub.countryIso?.uppercase().orEmpty().ifBlank { "--" },
+                        isDefaultData = isDefault,
+                        subscriptionId = sub.subscriptionId,
+                        signalDbm = subDbm,
+                        rsrpDbm = subRsrp,
+                        rsrqDb = subRsrq,
+                        sinrDb = subSinr,
+                        networkTypeLabel = subTech,
+                        bandLabel = subBand,
+                        signalQuality = resolveSignalQuality(subDbm, subLevel)
+                    )
+                }
+            } catch (_: Exception) {
+                emptyList()
             }
-            signalDbm >= -85 -> SignalQuality.EXCELLENT
-            signalDbm >= -98 -> SignalQuality.GOOD
-            signalDbm >= -110 -> SignalQuality.FAIR
-            else -> SignalQuality.POOR
-        }
+        } else emptyList()
 
         val signalPercent = when {
             signalDbm != null -> (((signalDbm + 125f) / 60f) * 100f).toInt().coerceIn(0, 100)
@@ -579,10 +609,28 @@ class NetworkTelemetryMonitor(
             else -> 0
         }
 
-        signalDbm?.let { dbm ->
+        val sampleRsrp = rsrpDbm ?: fieldTestTelemetry.servingCell?.rsrpDbm ?: signalDbm
+        val sampleSinr = snrDb ?: fieldTestTelemetry.servingCell?.sinrDb
+        val sampleRsrq = rsrqDb ?: fieldTestTelemetry.servingCell?.rsrqDb
+        val effectiveSampleDbm = signalDbm ?: sampleRsrp
+
+        effectiveSampleDbm?.let { dbm ->
             val last = signalSamples60s.lastOrNull()
-            if (last == null || last.dbm != dbm || (nowMs - last.timestampMillis) >= 900L) {
-                signalSamples60s.addLast(SignalSample(timestampMillis = nowMs, dbm = dbm))
+            if (last == null ||
+                last.dbm != dbm ||
+                last.rsrpDbm != sampleRsrp ||
+                last.sinrDb != sampleSinr ||
+                (nowMs - last.timestampMillis) >= 900L
+            ) {
+                signalSamples60s.addLast(
+                    SignalSample(
+                        timestampMillis = nowMs,
+                        dbm = dbm,
+                        rsrpDbm = sampleRsrp,
+                        sinrDb = sampleSinr,
+                        rsrqDb = sampleRsrq
+                    )
+                )
             }
         }
         val cutoffMs = nowMs - 60_000L
@@ -672,6 +720,91 @@ class NetworkTelemetryMonitor(
             uploadHistoryKbps = uploadHistory.toList(),
             lastUpdatedMillis = nowMs
         )
+    }
+
+    private data class ExtractedSignalMetrics(
+        val signalDbm: Int? = null,
+        val signalAsu: Int? = null,
+        val signalLevel: Int = 0,
+        val rsrpDbm: Int? = null,
+        val rsrqDb: Int? = null,
+        val snrDb: Int? = null,
+        val cqiVal: Int? = null
+    )
+
+    private fun extractSignalMetrics(sig: SignalStrength?): ExtractedSignalMetrics {
+        if (sig == null) return ExtractedSignalMetrics()
+        var signalDbm: Int? = null
+        var signalAsu: Int? = null
+        var signalLevel = sig.level
+        var rsrpDbm: Int? = null
+        var rsrqDb: Int? = null
+        var snrDb: Int? = null
+        var cqiVal: Int? = null
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val strengths: List<CellSignalStrength> = sig.cellSignalStrengths
+            val primary = strengths.firstOrNull {
+                it is CellSignalStrengthNr && it.dbm != CellInfo.UNAVAILABLE && it.dbm in -150..-20
+            } ?: strengths.firstOrNull {
+                it is CellSignalStrengthLte && it.dbm != CellInfo.UNAVAILABLE && it.dbm in -150..-20
+            } ?: strengths.firstOrNull {
+                it.dbm != CellInfo.UNAVAILABLE && it.dbm in -150..-20
+            } ?: strengths.firstOrNull()
+
+            if (primary != null) {
+                signalDbm = primary.dbm.takeIf { it != CellInfo.UNAVAILABLE && it in -150..-20 }
+                signalAsu = primary.asuLevel.takeIf { it != CellInfo.UNAVAILABLE && it >= 0 }
+                signalLevel = primary.level.coerceIn(0, 4)
+
+                if (primary is CellSignalStrengthLte) {
+                    rsrpDbm = primary.rsrp.takeIf { it != CellInfo.UNAVAILABLE && it in -150..-30 }
+                    rsrqDb = primary.rsrq.takeIf { it != CellInfo.UNAVAILABLE && it in -35..0 }
+                    snrDb = primary.rssnr.takeIf { it != CellInfo.UNAVAILABLE && it in -25..40 }
+                    cqiVal = primary.cqi.takeIf { it != CellInfo.UNAVAILABLE && it in 0..15 }
+                } else if (primary is CellSignalStrengthNr) {
+                    rsrpDbm = primary.ssRsrp.takeIf { it != CellInfo.UNAVAILABLE && it in -150..-30 }
+                    rsrqDb = primary.ssRsrq.takeIf { it != CellInfo.UNAVAILABLE && it in -35..0 }
+                    snrDb = primary.ssSinr.takeIf { it != CellInfo.UNAVAILABLE && it in -25..40 }
+                }
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            val gsmAsu = sig.gsmSignalStrength
+            if (gsmAsu in 0..31) {
+                signalAsu = gsmAsu
+                signalDbm = -113 + 2 * gsmAsu
+            } else {
+                @Suppress("DEPRECATION")
+                val cdmaDbm = sig.cdmaDbm
+                if (cdmaDbm in -140..-20) {
+                    signalDbm = cdmaDbm
+                }
+            }
+        }
+        return ExtractedSignalMetrics(
+            signalDbm = signalDbm,
+            signalAsu = signalAsu,
+            signalLevel = signalLevel.coerceIn(0, 4),
+            rsrpDbm = rsrpDbm,
+            rsrqDb = rsrqDb,
+            snrDb = snrDb,
+            cqiVal = cqiVal
+        )
+    }
+
+    private fun resolveSignalQuality(signalDbm: Int?, signalLevel: Int): SignalQuality = when {
+        signalDbm == null -> when (signalLevel) {
+            4 -> SignalQuality.EXCELLENT
+            3 -> SignalQuality.GOOD
+            2 -> SignalQuality.FAIR
+            1 -> SignalQuality.POOR
+            else -> SignalQuality.NONE
+        }
+        signalDbm >= -85 -> SignalQuality.EXCELLENT
+        signalDbm >= -98 -> SignalQuality.GOOD
+        signalDbm >= -110 -> SignalQuality.FAIR
+        else -> SignalQuality.POOR
     }
 
     private fun resolveCellularTechLabel(

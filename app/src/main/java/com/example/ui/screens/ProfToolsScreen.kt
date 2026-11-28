@@ -8,12 +8,12 @@ import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,9 +23,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.CellTower
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Timeline
@@ -41,6 +44,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,20 +54,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -70,16 +76,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.NetworkUiState
-import com.example.ui.components.NocHairlineDivider
-import com.example.ui.components.NocHudCard
-import com.example.ui.components.NocKpiTile
-import com.example.ui.components.NocSectionHeader
-import com.example.ui.components.NocStatusPill
 import com.example.ui.components.TelemetryKeyValueRow
-import com.example.ui.i18n.AppStrings
-import com.example.ui.i18n.appStrings
 import com.example.ui.theme.LocalTelemetryColors
-import com.example.ui.theme.tabularMono
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -93,14 +91,7 @@ enum class SimRfProfile(val id: String, val arabicName: String) {
     EXCELLENT_5G("ex_5g", "5G CA ممتاز"),
     LOW_SINR("low_sinr", "إشارة ضعيفة / Low SINR"),
     HANDOVER_DROP("handover_drop", "تذبذب الأبراج Handover"),
-    HEAVY_BUFFERbloat("bufferbloat", "تضخم المخازن Bufferbloat");
-
-    fun localizedName(s: AppStrings): String = when (this) {
-        EXCELLENT_5G -> s.ptSimEx5g
-        LOW_SINR -> s.ptSimLowSinr
-        HANDOVER_DROP -> s.ptSimHandover
-        HEAVY_BUFFERbloat -> s.ptSimBufferbloat
-    }
+    HEAVY_BUFFERbloat("bufferbloat", "تضخم المخازن Bufferbloat")
 }
 
 data class RfEventLogEntry(
@@ -124,11 +115,11 @@ data class SimNeighborCell(
 @Composable
 fun ProfToolsScreen(
     state: NetworkUiState,
+    onOpenSimComparison: () -> Unit = {},
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val s = appStrings()
     val telemetryColors = LocalTelemetryColors.current
 
     var selectedProfile by remember { mutableStateOf(SimRfProfile.EXCELLENT_5G) }
@@ -203,54 +194,70 @@ fun ProfToolsScreen(
     val sinrHistory = remember { mutableListOf<Float>() }
     val rsrpHistory = remember { mutableListOf<Int>() }
 
-    val eventLogs = remember(s.langCode) {
+    // Advanced speed test simulation states (TCP Handshake, Slow Start, Congestion)
+    var advTestStage by remember { mutableStateOf("جاهز للاختبار") }
+    var advTestProgress by remember { mutableFloatStateOf(0f) }
+    var advDownloadMbps by remember { mutableFloatStateOf(0f) }
+    var advUploadMbps by remember { mutableFloatStateOf(0f) }
+    var advTcpHandshakeMs by remember { mutableFloatStateOf(0f) }
+    var isRunningAdvTest by remember { mutableStateOf(false) }
+    val advThroughputHistory = remember { mutableStateListOf<Float>() }
+
+    fun runAdvancedSpeedTest() {
+        isRunningAdvTest = true
+        advThroughputHistory.clear()
+        advTestProgress = 0f
+        advDownloadMbps = 0f
+        advUploadMbps = 0f
+        advTcpHandshakeMs = 0f
+        advTestStage = "مرحلة 1: مصافحة TCP (TCP Handshake)"
+
+        CoroutineScope(Dispatchers.Main).launch {
+            for (p in 1..20) {
+                delay(50L)
+                advTestProgress = p / 100f
+                advTcpHandshakeMs = (10f + (Math.random() * 6f)).toFloat()
+            }
+
+            advTestStage = "مرحلة 2: البداية البطيئة (TCP Slow Start Window)"
+            for (p in 21..50) {
+                delay(60L)
+                advTestProgress = p / 100f
+                val curSpeed = ((p - 20) * 4f).coerceAtMost(60f)
+                advDownloadMbps = curSpeed
+                advThroughputHistory.add(curSpeed)
+            }
+
+            advTestStage = "مرحلة 3: تجنب الازدحام والسرعة القصوى (Congestion & Peak Throughput)"
+            val peakDl = when (selectedProfile) {
+                SimRfProfile.EXCELLENT_5G -> 450.0f
+                SimRfProfile.LOW_SINR -> 16.5f
+                SimRfProfile.HANDOVER_DROP -> 82.0f
+                SimRfProfile.HEAVY_BUFFERbloat -> 155.0f
+            }
+            val peakUl = peakDl * 0.38f
+
+            for (p in 51..100) {
+                delay(50L)
+                advTestProgress = p / 100f
+                val jitter = (Math.random() * 20f - 10f).toFloat()
+                val dl = (peakDl * ((p - 50) / 50f) + jitter).coerceIn(5f, peakDl)
+                advDownloadMbps = dl
+                advUploadMbps = (dl * 0.38f).coerceIn(2f, peakUl)
+                advThroughputHistory.add(dl)
+                if (advThroughputHistory.size > 25) advThroughputHistory.removeAt(0)
+            }
+
+            advTestStage = "اكتمل الاختبار بنجاح (TCP Flow Completed)"
+            isRunningAdvTest = false
+            onShowMessage("اكتمل اختبار السرعة المتقدم بنجاح - تنزيل: ${String.format(Locale.US, "%.1f", advDownloadMbps)} Mbps")
+        }
+    }
+
+    var eventLogs = remember {
         mutableListOf(
-            RfEventLogEntry(
-                System.currentTimeMillis() - 25000,
-                when (s.langCode) {
-                    "en" -> "Radio Session Started"
-                    "zh" -> "射频会话已启动"
-                    "ru" -> "Радиосессия запущена"
-                    "hi" -> "रेडियो सत्र प्रारंभ हुआ"
-                    "es" -> "Sesión de radio iniciada"
-                    "tr" -> "Radyo Oturumu Başlatıldı"
-                    "fr" -> "Session radio démarrée"
-                    else -> "بدء جلسة الراديو"
-                },
-                when (s.langCode) {
-                    "en" -> "Stable connection on PCI #284"
-                    "zh" -> "已稳定连接到小区 PCI #284"
-                    "ru" -> "Стабильное соединение на PCI #284"
-                    "hi" -> "PCI #284 पर स्थिर कनेक्शन"
-                    "es" -> "Conexión estable en PCI #284"
-                    "tr" -> "PCI #284 üzerinde kararlı bağlantı"
-                    "fr" -> "Connexion stable sur PCI #284"
-                    else -> "اتصال مستقر على الخلية PCI #284"
-                }
-            ),
-            RfEventLogEntry(
-                System.currentTimeMillis() - 10000,
-                when (s.langCode) {
-                    "en" -> "Primary Band Anchored"
-                    "zh" -> "主频段已锁定"
-                    "ru" -> "Основной диапазон закреплён"
-                    "hi" -> "प्राथमिक बैंड लॉक किया गया"
-                    "es" -> "Banda primaria fijada"
-                    "tr" -> "Birincil Bant Sabitlendi"
-                    "fr" -> "Bande principale ancrée"
-                    else -> "تثبيت النطاق الأساسي"
-                },
-                when (s.langCode) {
-                    "en" -> "PCC anchored on band n78 (3500MHz) with CA"
-                    "zh" -> "PCC 已在 n78 (3500MHz) 频段启用载波聚合"
-                    "ru" -> "PCC закреплён на диапазоне n78 (3500MHz) с CA"
-                    "hi" -> "CA के साथ बैंड n78 (3500MHz) पर PCC एंकर किया गया"
-                    "es" -> "PCC anclado en la banda n78 (3500MHz) con CA"
-                    "tr" -> "PCC, CA ile n78 (3500MHz) bandına sabitlendi"
-                    "fr" -> "PCC ancré sur la bande n78 (3500MHz) avec CA"
-                    else -> "تم قفل PCC على نطاق n78 (3500MHz) مع CA"
-                }
-            )
+            RfEventLogEntry(System.currentTimeMillis() - 25000, "بدء جلسة الراديو", "اتصال مستقر على الخلية PCI #284"),
+            RfEventLogEntry(System.currentTimeMillis() - 10000, "تثبيت النطاق الأساسي", "تم قفل PCC على نطاق n78 (3500MHz) مع CA")
         )
     }
 
@@ -344,27 +351,7 @@ fun ProfToolsScreen(
                         if ((0..3).random() == 0) {
                             handoverCount++
                             val target = if (rsrp < -108) availableCells[2] else availableCells[1]
-                            val hoTitle = when (s.langCode) {
-                                "en" -> "Tower Handover"
-                                "zh" -> "基站切换 (Handover)"
-                                "ru" -> "Хэндовер соты"
-                                "hi" -> "टावर हैंडओवर"
-                                "es" -> "Traspaso de torre (Handover)"
-                                "tr" -> "Baz İstasyonu Geçişi (Handover)"
-                                "fr" -> "Basculement d'antenne (Handover)"
-                                else -> "انتقال برج (Handover)"
-                            }
-                            val hoDetail = when (s.langCode) {
-                                "en" -> "Switched to PCI #${target.pci} at RSRP $rsrp dBm"
-                                "zh" -> "已切换至 PCI #${target.pci} (RSRP $rsrp dBm)"
-                                "ru" -> "Переключено на PCI #${target.pci}, RSRP $rsrp dBm"
-                                "hi" -> "RSRP $rsrp dBm पर PCI #${target.pci} पर स्विच किया गया"
-                                "es" -> "Cambiado a PCI #${target.pci} con RSRP $rsrp dBm"
-                                "tr" -> "RSRP $rsrp dBm ile PCI #${target.pci} hücresine geçildi"
-                                "fr" -> "Basculé sur PCI #${target.pci} à RSRP $rsrp dBm"
-                                else -> "تم التحويل إلى PCI #${target.pci} بـ RSRP $rsrp dBm"
-                            }
-                            eventLogs.add(0, RfEventLogEntry(System.currentTimeMillis(), hoTitle, hoDetail, true))
+                            eventLogs.add(0, RfEventLogEntry(System.currentTimeMillis(), "انتقال برج (Handover)", "تم التحويل إلى PCI #${target.pci} بـ RSRP $rsrp dBm", true))
                             if (eventLogs.size > 20) eventLogs.removeLast()
                         }
                     }
@@ -388,109 +375,29 @@ fun ProfToolsScreen(
             sinrHistory.add(sinr + (Math.random().toFloat() * 2f - 1f))
             rsrpHistory.add(rsrp + (-2..2).random())
         }
-        val title = when (s.langCode) {
-            "en" -> "Measurement Restarted"
-            "zh" -> "测量已重置"
-            "ru" -> "Измерение перезапущено"
-            "hi" -> "माप पुनः प्रारंभ हुआ"
-            "es" -> "Medición reiniciada"
-            "tr" -> "Ölçüm Yeniden Başlatıldı"
-            "fr" -> "Mesure redémarrée"
-            else -> "إعادة تشغيل القياس"
-        }
-        val detail = when (s.langCode) {
-            "en" -> "Radio logs and live counters reinitialized"
-            "zh" -> "已重置射频日志与实时计数器"
-            "ru" -> "Радиожурналы и счётчики сброшены"
-            "hi" -> "रेडियो लॉग और लाइव काउंटर पुनः प्रारंभ किए गए"
-            "es" -> "Registros de radio y contadores en vivo reinicializados"
-            "tr" -> "Radyo günlükleri ve canlı sayaçlar sıfırlandı"
-            "fr" -> "Journaux radio et compteurs en direct réinitialisés"
-            else -> "تمت تهيئة سجلات الراديو والعدادات اللحظية"
-        }
-        eventLogs.add(0, RfEventLogEntry(System.currentTimeMillis(), title, detail))
-        onShowMessage(s.ptRestartSuccessMsg)
+        eventLogs.add(0, RfEventLogEntry(System.currentTimeMillis(), "إعادة تشغيل القياس", "تمت تهيئة سجلات الراديو والعدادات اللحظية"))
+        onShowMessage("تمت إعادة تشغيل القياس اللحظي بنجاح")
     }
 
     fun toggleCellLock(cell: SimNeighborCell) {
         if (lockedPci == cell.pci) {
             lockedPci = null
-            val title = when (s.langCode) {
-                "en" -> "Tower Unlock"
-                "zh" -> "解除基站锁定"
-                "ru" -> "Снятие фиксации"
-                "hi" -> "टावर अनलॉक"
-                "es" -> "Desbloqueo de torre"
-                "tr" -> "Kule Kilidini Açma"
-                "fr" -> "Déverrouillage de l'antenne"
-                else -> "إلغاء قفل البرج"
-            }
-            val detail = when (s.langCode) {
-                "en" -> "Restored automatic network cell selection"
-                "zh" -> "已恢复系统自动网络选网模式"
-                "ru" -> "Восстановлен автовыбор соты"
-                "hi" -> "स्वचालित नेटवर्क सेल चयन बहाल किया गया"
-                "es" -> "Se restauró la selección automática de celda de red"
-                "tr" -> "Otomatik ağ hücresi seçimi geri yüklendi"
-                "fr" -> "Sélection automatique de cellule réseau restaurée"
-                else -> "العودة للتبديل التلقائي للأبراج (Auto Network Selection)"
-            }
-            eventLogs.add(0, RfEventLogEntry(System.currentTimeMillis(), title, detail))
-            onShowMessage(s.ptAutoSelectMsg)
+            eventLogs.add(0, RfEventLogEntry(System.currentTimeMillis(), "إلغاء قفل البرج", "العودة للتبديل التلقائي للأبراج (Auto Network Selection)"))
+            onShowMessage("تم تفعيل التبديل التلقائي للأبراج")
         } else {
             lockedPci = cell.pci
             handoverCount++
             rsrp = cell.baseRsrp
             sinr = cell.baseSinr
-            val title = when (s.langCode) {
-                "en" -> "Manual Cell Lock"
-                "zh" -> "手动锁定小区"
-                "ru" -> "Ручная фиксация соты"
-                "hi" -> "मैनुअल सेल लॉक"
-                "es" -> "Bloqueo manual de celda"
-                "tr" -> "Manuel Hücre Kilidi"
-                "fr" -> "Verrouillage manuel de cellule"
-                else -> "قفل يدوي على البرج"
-            }
-            val detail = when (s.langCode) {
-                "en" -> "Locked on PCI #${cell.pci} (${cell.band}) at RSRP ${cell.baseRsrp} dBm"
-                "zh" -> "已锁定 PCI #${cell.pci} (${cell.band})，RSRP ${cell.baseRsrp} dBm"
-                "ru" -> "Фиксация PCI #${cell.pci} (${cell.band}), RSRP ${cell.baseRsrp} dBm"
-                "hi" -> "RSRP ${cell.baseRsrp} dBm पर PCI #${cell.pci} (${cell.band}) पर लॉक किया गया"
-                "es" -> "Bloqueado en PCI #${cell.pci} (${cell.band}) a RSRP ${cell.baseRsrp} dBm"
-                "tr" -> "RSRP ${cell.baseRsrp} dBm ile PCI #${cell.pci} (${cell.band}) kilitlendi"
-                "fr" -> "Verrouillé sur PCI #${cell.pci} (${cell.band}) à RSRP ${cell.baseRsrp} dBm"
-                else -> "تم قفل الاتصال على PCI #${cell.pci} (${cell.band}) بـ RSRP ${cell.baseRsrp} dBm"
-            }
-            eventLogs.add(0, RfEventLogEntry(System.currentTimeMillis(), title, detail, true))
-            onShowMessage("${s.ptLockedCellMsgPrefix} PCI #${cell.pci}")
+            eventLogs.add(0, RfEventLogEntry(System.currentTimeMillis(), "قفل يدوي على البرج", "تم قفل الاتصال على PCI #${cell.pci} (${cell.band}) بـ RSRP ${cell.baseRsrp} dBm", true))
+            onShowMessage("تم قفل الاتصال على البرج PCI #${cell.pci} بنجاح (محاكاة)")
         }
     }
 
     fun resetToAutoSelection() {
         lockedPci = null
-        val title = when (s.langCode) {
-            "en" -> "Auto Tower Selection"
-            "zh" -> "自动基站选择"
-            "ru" -> "Автовыбор соты"
-            "hi" -> "ऑटो टावर चयन"
-            "es" -> "Selección automática de torre"
-            "tr" -> "Otomatik Kule Seçimi"
-            "fr" -> "Sélection automatique d'antenne"
-            else -> "اختيار تلقائي للأبراج"
-        }
-        val detail = when (s.langCode) {
-            "en" -> "Cell selection restored to system Auto mode"
-            "zh" -> "基站选择已恢复为系统自动模式"
-            "ru" -> "Выбор соты переключён в автоматический режим"
-            "hi" -> "सेल चयन सिस्टम ऑटो मोड पर बहाल किया गया"
-            "es" -> "Selección de celda restaurada al modo automático del sistema"
-            "tr" -> "Hücre seçimi sistem Otomatik moduna geri yüklendi"
-            "fr" -> "Sélection de cellule rétablie en mode automatique système"
-            else -> "تم ضبط اختيار البرج على الوضع التلقائي للنظام"
-        }
-        eventLogs.add(0, RfEventLogEntry(System.currentTimeMillis(), title, detail))
-        onShowMessage(s.ptAutoRestoredMsg)
+        eventLogs.add(0, RfEventLogEntry(System.currentTimeMillis(), "اختيار تلقائي للأبراج", "تم ضبط اختيار البرج على الوضع التلقائي للنظام"))
+        onShowMessage("تمت استعادة الوضع التلقائي لاختيار الأبراج")
     }
 
     fun openOpenCellId() {
@@ -501,13 +408,13 @@ fun ProfToolsScreen(
         try {
             context.startActivity(intent)
         } catch (_: Exception) {
-            onShowMessage("${s.ptBrowserFailedMsg} (${activeCell.cellId})")
+            onShowMessage("تعذر فتح المتصفح؛ يمكنك البحث يدوياً في OpenCelliD عن Cell ID: ${activeCell.cellId}")
         }
     }
 
     fun runBufferbloatTest() {
         isRunningBufferTest = true
-        onShowMessage(s.ptBufferStartMsg)
+        onShowMessage("بدء فحص تضخم المخازن (Bufferbloat) تحت الضغط...")
         CoroutineScope(Dispatchers.Main).launch {
             delay(2500L)
             when (selectedProfile) {
@@ -533,35 +440,43 @@ fun ProfToolsScreen(
                 }
             }
             isRunningBufferTest = false
-            eventLogs.add(
-                0,
-                RfEventLogEntry(
-                    System.currentTimeMillis(),
-                    "Bufferbloat",
-                    "${s.ptGradePrefix} $bufferbloatGrade (Loaded: ${bufferbloatLoadedPing}ms)"
-                )
-            )
-            onShowMessage("${s.ptBufferDoneMsgPrefix} $bufferbloatGrade")
+            eventLogs.add(0, RfEventLogEntry(System.currentTimeMillis(), "اختبار Bufferbloat", "النتيجة: $bufferbloatGrade (Loaded: ${bufferbloatLoadedPing}ms)"))
+            onShowMessage("اكتمل اختبار Bufferbloat بنجاح - التقدير: $bufferbloatGrade")
         }
     }
 
     val reportText = buildString {
-        appendLine("=== NetControl Prof Tools Report ===")
-        appendLine("Timestamp: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}")
-        appendLine("Active Profile: ${selectedProfile.localizedName(s)}")
-        appendLine("Tower Lock: ${if (lockedPci != null) "PCI #$lockedPci" else s.ptAutoModeBtn}")
+        appendLine("=== تقرير أدوات المحترفين (Deep RF & Modem Diagnostics) ===")
+        appendLine("الوقت: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}")
+        appendLine("سيناريو المحاكاة النشط: ${selectedProfile.arabicName}")
+        appendLine("حالة قفل البرج: ${if (lockedPci != null) "مقفل على PCI #$lockedPci" else "تلقائي (Auto Selection)"}")
         appendLine()
-        appendLine("--- Live RF Metrics ---")
-        appendLine(" - RSRP: $rsrp dBm | RSRQ: $rsrq dB | SINR: $sinr dB | RSSI: $rssi dBm")
-        appendLine("--- Serving Cell ---")
-        appendLine(" - Carrier: ${state.telemetry.carrierName.ifBlank { "Telecom" }} | MCC/MNC: 420/01 | TAC: 41920")
-        appendLine(" - PCI: ${activeCell.pci} | Cell ID: ${activeCell.cellId}")
-        appendLine(" - Tech/Band: ${activeCell.tech} • ${activeCell.band} | ARFCN: ${activeCell.arfcn}")
-        appendLine(" - Approx Range: ~${activeCell.approxDistanceMeters} m")
-        appendLine("--- Handovers & Bufferbloat ---")
-        appendLine(" - Handovers: $handoverCount | 5G->4G Fallbacks: $nrFallbacks")
-        appendLine(" - Bufferbloat: $bufferbloatGrade (Idle: ${bufferbloatIdlePing} ms, Loaded: ${bufferbloatLoadedPing} ms)")
-        appendLine("--- Recent Events ---")
+        appendLine("--- قراءات مؤشرات RF اللحظية ---")
+        appendLine(" - RSRP: $rsrp dBm")
+        appendLine(" - RSRQ: $rsrq dB")
+        appendLine(" - SINR: $sinr dB")
+        appendLine(" - RSSI: $rssi dBm")
+        appendLine()
+        appendLine("--- بيانات الخلية النشطة (Serving Cell) ---")
+        appendLine(" - مشغل الشبكة: ${state.telemetry.carrierName.ifBlank { "STC / Telecom" }}")
+        appendLine(" - MCC: 420 | MNC: 01")
+        appendLine(" - TAC: 41920 (Tracking Area Code)")
+        appendLine(" - PCI: ${activeCell.pci}")
+        appendLine(" - Cell ID (ECI/NCI): ${activeCell.cellId}")
+        appendLine(" - نوع الاتصال: ${activeCell.tech} • ${activeCell.band}")
+        appendLine(" - التردد والقناة (ARFCN): ${activeCell.arfcn}")
+        appendLine(" - النطاق التقريبي: ~${activeCell.approxDistanceMeters} متر (تقديري عبر RSRP)")
+        appendLine()
+        appendLine("--- سجل التبديل والسقوط (Handovers & Drops) ---")
+        appendLine(" - عدد تنقلات الأبراج: $handoverCount")
+        appendLine(" - مرات الهبوط لـ 4G: $nrFallbacks")
+        appendLine()
+        appendLine("--- نتائج اختبار Bufferbloat ---")
+        appendLine(" - التقدير: $bufferbloatGrade")
+        appendLine(" - Idle Ping: ${bufferbloatIdlePing} ms")
+        appendLine(" - Loaded Ping: ${bufferbloatLoadedPing} ms")
+        appendLine()
+        appendLine("--- سجل أحداث الشبكة الأخيرة ---")
         eventLogs.take(10).forEach { log ->
             appendLine(" [${SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(log.timestampMillis))}] ${log.title}: ${log.detail}")
         }
@@ -570,22 +485,21 @@ fun ProfToolsScreen(
     if (isExportDialogVisible) {
         AlertDialog(
             onDismissRequest = { isExportDialogVisible = false },
-            title = { Text(s.ptExportTitle) },
+            title = { Text("تصدير تقرير التشخيص الاحترافي") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(s.ptExportPrompt)
+                    Text("اختر صيغة التصدير المناسبة لمشاركة أو حفظ البيانات الشاملة:")
                     Button(
                         onClick = {
                             isExportDialogVisible = false
                             val exporter = com.example.data.network.NetworkExportManager(context)
                             val file = exporter.exportDiagnosticLogsToCsv(state.diagnosticLogs)
-                            if (file != null) exporter.shareFile(file, s.ptExportCsvBtn)
-                            onShowMessage(s.ptCsvExportedMsg)
+                            if (file != null) exporter.shareFile(file, "تصدير تقرير Prof Tools (CSV)")
+                            onShowMessage("تم تصدير تقرير CSV بنجاح")
                         },
-                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(s.ptExportCsvBtn)
+                        Text("تصدير بصيغة CSV")
                     }
                     OutlinedButton(
                         onClick = {
@@ -593,13 +507,12 @@ fun ProfToolsScreen(
                             val file = File(context.cacheDir, "prof_tools_report_${System.currentTimeMillis()}.json")
                             file.writeText(reportText)
                             val exporter = com.example.data.network.NetworkExportManager(context)
-                            exporter.shareFile(file, s.ptExportJsonBtn)
-                            onShowMessage(s.ptJsonExportedMsg)
+                            exporter.shareFile(file, "تصدير تقرير Prof Tools (JSON)")
+                            onShowMessage("تم تصدير تقرير JSON بنجاح")
                         },
-                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(s.ptExportJsonBtn)
+                        Text("تصدير بصيغة JSON")
                     }
                     OutlinedButton(
                         onClick = {
@@ -607,100 +520,120 @@ fun ProfToolsScreen(
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             val clip = ClipData.newPlainText("Prof Tools Report", reportText)
                             clipboard.setPrimaryClip(clip)
-                            onShowMessage(s.ptSummaryCopiedMsg)
+                            onShowMessage("تم نسخ التقرير الشامل للحافظة بنجاح")
                         },
-                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(s.ptCopySummaryBtn)
+                        Text("نسخ ملخص نصي شامل (Copy)")
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { isExportDialogVisible = false }) {
-                    Text(s.close)
+                    Text("إغلاق")
                 }
             }
         )
     }
 
     LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("prof_tools_screen"),
+        modifier = modifier.fillMaxSize().testTag("prof_tools_screen"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Top Control, Scenario Selector & Report Export Bar
+        // 1. Top Control & Simulation Bar
         item {
-            NocHudCard(
-                shape = MaterialTheme.shapes.large,
-                borderColor = MaterialTheme.colorScheme.outlineVariant
+            Card(
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                NocSectionHeader(
-                    title = s.profToolsTitle,
-                    icon = Icons.Rounded.Memory,
-                    iconTint = MaterialTheme.colorScheme.primary,
-                    trailing = {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Memory, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "محاكي سيناريوهات الراديو والتشخيص",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
                         Button(
                             onClick = { isExportDialogVisible = true },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("prof_export_btn")
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.minimumInteractiveComponentSize().testTag("prof_export_btn")
                         ) {
                             Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(s.ptExportReportBtn)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("تصدير تقرير", fontSize = 11.sp)
                         }
                     }
-                )
 
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = s.ptScenarioPrompt,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SimRfProfile.values().forEach { profile ->
-                        FilterChip(
-                            selected = selectedProfile == profile,
-                            onClick = {
-                                selectedProfile = profile
-                                lockedPci = null
-                            },
-                            label = { Text(profile.localizedName(s), maxLines = 1, fontSize = 11.sp) },
-                            modifier = Modifier.testTag("profile_chip_${profile.id}")
-                        )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onOpenSimComparison,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("prof_open_sim_comparison_btn")
+                    ) {
+                        Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("فتح شاشة مقارنة الشريحتين (Dual-SIM Benchmark)")
                     }
-                }
 
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = ::restartLiveMeasurement,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .testTag("prof_restart_btn")
-                ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(s.ptRestartBtn)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "اختر سيناريو الاتصالات لتقييم سلوك الشريحة والمودم تحت ظروف مختلفة:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SimRfProfile.values().forEach { profile ->
+                            FilterChip(
+                                selected = selectedProfile == profile,
+                                onClick = {
+                                    selectedProfile = profile
+                                    lockedPci = null
+                                },
+                                label = { Text(profile.arabicName, maxLines = 1, fontSize = 11.sp) },
+                                modifier = Modifier.testTag("profile_chip_${profile.id}")
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = ::restartLiveMeasurement,
+                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("prof_restart_btn")
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("إعادة تشغيل القياس اللحظي")
+                    }
                 }
             }
         }
 
-        // 2. Live RF Metrics & Dual-Trace Sparkline Card
+        // 2. Live RF Metrics Card
         item {
             val rsrpColor = when {
                 rsrp >= -85 -> telemetryColors.excellent
@@ -709,10 +642,10 @@ fun ProfToolsScreen(
                 else -> telemetryColors.poor
             }
             val rsrpLabel = when {
-                rsrp >= -85 -> s.qualityExcellent
-                rsrp >= -100 -> s.qualityGood
-                rsrp >= -110 -> s.qualityFair
-                else -> s.qualityPoor
+                rsrp >= -85 -> "ممتاز"
+                rsrp >= -100 -> "جيد"
+                rsrp >= -110 -> "متوسط"
+                else -> "ضعيف"
             }
             val sinrColor = when {
                 sinr >= 15f -> telemetryColors.excellent
@@ -721,125 +654,84 @@ fun ProfToolsScreen(
                 else -> telemetryColors.poor
             }
             val sinrLabel = when {
-                sinr >= 15f -> s.qualityExcellent
-                sinr >= 8f -> s.qualityGood
-                sinr >= 0f -> s.qualityFair
-                else -> s.qualityPoor
+                sinr >= 15f -> "ممتاز"
+                sinr >= 8f -> "جيد"
+                sinr >= 0f -> "متوسط"
+                else -> "ضعيف"
             }
 
-            NocHudCard(
-                shape = MaterialTheme.shapes.large,
-                borderColor = MaterialTheme.colorScheme.outlineVariant
+            Card(
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                NocSectionHeader(
-                    title = s.ptLiveRfTitle,
-                    icon = Icons.Rounded.Timeline,
-                    iconTint = MaterialTheme.colorScheme.primary
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    NocKpiTile(
-                        label = s.ptRsrpLabel,
-                        value = "$rsrp dBm",
-                        subValue = rsrpLabel,
-                        valueColor = rsrpColor,
-                        borderColor = rsrpColor.copy(alpha = 0.30f),
-                        modifier = Modifier.weight(1f)
-                    )
-                    NocKpiTile(
-                        label = s.ptSinrLabel,
-                        value = "${String.format(Locale.US, "%.1f", sinr)} dB",
-                        subValue = sinrLabel,
-                        valueColor = sinrColor,
-                        borderColor = sinrColor.copy(alpha = 0.30f),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    NocKpiTile(
-                        label = s.ptRsrqLabel,
-                        value = "$rsrq dB",
-                        valueColor = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    NocKpiTile(
-                        label = s.ptRssiLabel,
-                        value = "$rssi dBm",
-                        valueColor = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                NocHairlineDivider(verticalPadding = 12.dp)
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = s.ptSparklineTitle,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(telemetryColors.good)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Timeline, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "SINR",
-                                style = MaterialTheme.typography.labelSmall.tabularMono().copy(
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = telemetryColors.good
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(telemetryColors.fair)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "RSRP",
-                                style = MaterialTheme.typography.labelSmall.tabularMono().copy(
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = telemetryColors.fair
+                                text = "مؤشرات الإشارة الحية (Live RF Metrics)",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
 
-                val surfaceVariantColor = MaterialTheme.colorScheme.outlineVariant
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = telemetryColors.hudPanel,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        TelemetryKeyValueRow("RSRP (قوة الإشارة)", "$rsrp dBm ($rsrpLabel)", rsrpColor, true)
+                        TelemetryKeyValueRow("RSRQ (جودة الإشارة)", "$rsrq dB", MaterialTheme.colorScheme.onSurface, true)
+                        TelemetryKeyValueRow("SINR (نسبة الضوضاء)", "${"%.1f".format(sinr)} dB ($sinrLabel)", sinrColor, true)
+                        TelemetryKeyValueRow("RSSI (إجمالي الاستقبال)", "$rssi dBm", MaterialTheme.colorScheme.onSurface, true)
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "مخطط تذبذب RSRP و SINR اللحظي (Live Sparkline)",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(modifier = Modifier.size(8.dp, 8.dp).padding(1.dp)) {
+                                    Canvas(modifier = Modifier.fillMaxSize()) { drawCircle(Color(0xFF38BDF8)) }
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("SINR", fontSize = 10.sp, color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(modifier = Modifier.size(8.dp, 8.dp).padding(1.dp)) {
+                                    Canvas(modifier = Modifier.fillMaxSize()) { drawCircle(Color(0xFFF59E0B)) }
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("RSRP", fontSize = 10.sp, color = Color(0xFFF59E0B), fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    val surfaceVariantColor = MaterialTheme.colorScheme.outlineVariant
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(114.dp)
-                            .padding(8.dp)
+                            .height(110.dp)
                             .testTag("prof_sparkline_canvas")
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -849,14 +741,14 @@ fun ProfToolsScreen(
                             for (i in 0..3) {
                                 val y = h * (i / 3f)
                                 drawLine(
-                                    color = surfaceVariantColor.copy(alpha = 0.55f),
+                                    color = surfaceVariantColor.copy(alpha = 0.4f),
                                     start = Offset(0f, y),
                                     end = Offset(w, y),
                                     strokeWidth = 1f
                                 )
                             }
 
-                            // 1. Draw SINR Line
+                            // 1. Draw SINR Line (Cyan)
                             if (sinrHistory.size > 1) {
                                 val pathSinr = Path()
                                 val stepX = w / (sinrHistory.size - 1)
@@ -872,12 +764,12 @@ fun ProfToolsScreen(
                                 }
                                 drawPath(
                                     path = pathSinr,
-                                    color = telemetryColors.good,
-                                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                                    color = Color(0xFF38BDF8),
+                                    style = Stroke(width = 2.5.dp.toPx())
                                 )
                             }
 
-                            // 2. Draw RSRP Line
+                            // 2. Draw RSRP Line (Amber)
                             if (rsrpHistory.size > 1) {
                                 val pathRsrp = Path()
                                 val stepX = w / (rsrpHistory.size - 1)
@@ -893,8 +785,8 @@ fun ProfToolsScreen(
                                 }
                                 drawPath(
                                     path = pathRsrp,
-                                    color = telemetryColors.fair,
-                                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                                    color = Color(0xFFF59E0B),
+                                    style = Stroke(width = 2.5.dp.toPx())
                                 )
                             }
                         }
@@ -905,114 +797,116 @@ fun ProfToolsScreen(
 
         // 3. Cell & Tower Lock Card
         item {
-            NocHudCard(
-                shape = MaterialTheme.shapes.large,
-                borderColor = MaterialTheme.colorScheme.outlineVariant
+            Card(
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                NocSectionHeader(
-                    title = s.profToolsNeighborLockTitle,
-                    icon = Icons.Rounded.CellTower,
-                    iconTint = MaterialTheme.colorScheme.primary,
-                    trailing = if (lockedPci != null) {
-                        {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.CellTower, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "الخلايا القريبة وقفل البرج (Cell & Tower Lock)",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                        if (lockedPci != null) {
                             AssistChip(
                                 onClick = ::resetToAutoSelection,
-                                label = { Text(s.ptUnlockBtn, fontSize = 11.sp) },
+                                label = { Text("إلغاء القفل (Auto)", fontSize = 11.sp) },
                                 leadingIcon = {
                                     Icon(Icons.Rounded.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
                                 },
                                 colors = AssistChipDefaults.assistChipColors(labelColor = MaterialTheme.colorScheme.primary)
                             )
                         }
-                    } else null
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = s.ptServingCellHeader,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = telemetryColors.hudPanel,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                        TelemetryKeyValueRow("MCC / MNC", "420 / 01 (${state.telemetry.carrierName.ifBlank { "Telecom" }})", isMonoValue = true)
-                        TelemetryKeyValueRow("TAC", "41920 (Tracking Area Code)", isMonoValue = true)
-                        TelemetryKeyValueRow("PCI", "${activeCell.pci} (Physical Cell ID)", isMonoValue = true)
-                        TelemetryKeyValueRow("ECI / NCI", "${activeCell.cellId}", telemetryColors.excellent, true)
-                        TelemetryKeyValueRow(s.ftNetworkTypeLabel, "${activeCell.tech} • ${activeCell.band}", isMonoValue = false)
-                        TelemetryKeyValueRow("ARFCN", "${activeCell.arfcn}", isMonoValue = true)
-                        TelemetryKeyValueRow(
-                            label = s.ptApproxDistanceLabel,
-                            value = "~${activeCell.approxDistanceMeters} ${s.metersUnit}",
-                            valueColor = telemetryColors.good,
-                            isMonoValue = true
-                        )
                     }
-                }
 
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = s.ptApproxDistanceNote,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = ::openOpenCellId,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .testTag("open_opencellid_btn")
-                ) {
-                    Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(s.ptSearchOpenCellIdBtn)
-                }
-
-                NocHairlineDivider(verticalPadding = 12.dp)
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                    Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = s.fieldTestNeighborCellsTitle,
+                        text = "الخلية النشطة حالياً (Serving Cell):",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                     )
-                    TextButton(onClick = ::resetToAutoSelection) {
-                        Text(s.ptAutoModeBtn)
-                    }
-                }
+                    Spacer(modifier = Modifier.height(6.dp))
 
-                Spacer(modifier = Modifier.height(6.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TelemetryKeyValueRow("معرف المشغل (MCC / MNC)", "420 / 01 (${state.telemetry.carrierName.ifBlank { "Telecom" }})", isMonoValue = true)
+                    TelemetryKeyValueRow("معرف المنطقة (TAC)", "41920 (Tracking Area Code)", isMonoValue = true)
+                    TelemetryKeyValueRow("معرف الخلية (PCI)", "${activeCell.pci} (Physical Cell ID)", isMonoValue = true)
+                    TelemetryKeyValueRow("معرف البرج العالمي (ECI / NCI)", "${activeCell.cellId}", telemetryColors.excellent, true)
+                    TelemetryKeyValueRow("نوع الاتصال والتردد", "${activeCell.tech} • ${activeCell.band}", isMonoValue = false)
+                    TelemetryKeyValueRow("قناة التردد (ARFCN)", "${activeCell.arfcn}", isMonoValue = true)
+                    TelemetryKeyValueRow(
+                        label = "المسافة والنطاق التقريبي للبرج",
+                        value = "~${activeCell.approxDistanceMeters} متر (تقديري)",
+                        valueColor = telemetryColors.good,
+                        isMonoValue = false
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "تنويه: موقع ونطاق البرج تقريبي ومحسوب عبر المودم وليس إحداثيات رسمية من المشغل.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = ::openOpenCellId,
+                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("open_opencellid_btn")
+                    ) {
+                        Icon(Icons.Rounded.OpenInBrowser, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("البحث عن البرج على OpenCelliD")
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "قائمة الخلايا المجاورة (Neighbor Cells):",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                        )
+                        TextButton(onClick = ::resetToAutoSelection) {
+                            Text("تلقائي (Auto)")
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
                     availableCells.forEach { cell ->
                         val isCurrentActive = activeCell.pci == cell.pci
                         val isLocked = lockedPci == cell.pci
-                        val borderCol = when {
-                            isLocked -> MaterialTheme.colorScheme.primary
-                            isCurrentActive -> telemetryColors.excellent.copy(alpha = 0.55f)
-                            else -> MaterialTheme.colorScheme.outlineVariant
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isCurrentActive) telemetryColors.hudPanel else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, borderCol)
+                        Card(
+                            shape = MaterialTheme.shapes.small,
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isCurrentActive) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                else MaterialTheme.colorScheme.surface
+                            ),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isLocked) MaterialTheme.colorScheme.primary
+                                else if (isCurrentActive) telemetryColors.excellent.copy(alpha = 0.5f)
+                                else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
+                                modifier = Modifier.fillMaxWidth().padding(10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -1020,32 +914,26 @@ fun ProfToolsScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             text = "PCI #${cell.pci}",
-                                            style = MaterialTheme.typography.titleSmall.tabularMono().copy(fontWeight = FontWeight.Bold)
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                                         )
+                                        Spacer(modifier = Modifier.width(6.dp))
                                         if (isCurrentActive) {
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            NocStatusPill(
-                                                text = if (isLocked) s.ptLockedActiveBadge else s.ptActiveCellBadge,
-                                                color = if (isLocked) MaterialTheme.colorScheme.primary else telemetryColors.excellent,
-                                                showDot = true,
-                                                isMono = false
+                                            Text(
+                                                text = if (isLocked) "مقفل ونشط" else "الخلية النشطة حالياً",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = if (isLocked) MaterialTheme.colorScheme.primary else telemetryColors.excellent
                                             )
                                         }
                                     }
-                                    Spacer(modifier = Modifier.height(3.dp))
                                     Text(
-                                        text = "${cell.tech} • ${cell.band} | RSRP: ${cell.baseRsrp} dBm | ~${cell.approxDistanceMeters}${s.metersUnit}",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                        text = "${cell.tech} • ${cell.band} | RSRP: ${cell.baseRsrp} dBm | ~${cell.approxDistanceMeters}م",
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(8.dp))
                                 Button(
                                     onClick = { toggleCellLock(cell) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("lock_cell_${cell.pci}")
+                                    modifier = Modifier.minimumInteractiveComponentSize().testTag("lock_cell_${cell.pci}")
                                 ) {
                                     Icon(
                                         imageVector = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.SwapHoriz,
@@ -1053,98 +941,95 @@ fun ProfToolsScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(if (isLocked) s.ptUnlockBtn else s.ptLockSwitchBtn)
+                                    Text(if (isLocked) "إلغاء القفل" else "تبديل / قفل")
                                 }
                             }
                         }
                     }
-                }
 
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Icon(
-                        Icons.Rounded.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = s.ptRootNote,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            Icons.Rounded.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "ملاحظة فنية: إجبار الهاتف وقفل المودم على برج محدد في الأجهزة الحقيقية يتطلب مودم مخصص بصلاحيات روت/مودم نظام (Qualcomm QXDM / MediaTek Engineer Mode) وقد يسبب انقطاعاً مؤقتاً للخدمة.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
 
         // 4. Handover & Drop Tracker Card
         item {
-            NocHudCard(
-                shape = MaterialTheme.shapes.large,
-                borderColor = MaterialTheme.colorScheme.outlineVariant
+            Card(
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                NocSectionHeader(
-                    title = s.ptHandoverTrackerTitle,
-                    icon = Icons.Rounded.SwapHoriz,
-                    iconTint = MaterialTheme.colorScheme.primary
-                )
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "مراقب التبديل والسقوط (Handover & Drop Tracker)",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
 
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    NocKpiTile(
-                        label = s.ptHandoverCountLabel,
-                        value = "$handoverCount Handovers",
-                        valueColor = if (handoverCount > 5) telemetryColors.poor else telemetryColors.excellent,
-                        modifier = Modifier.weight(1f)
-                    )
-                    NocKpiTile(
-                        label = s.ptNrFallbackLabel,
-                        value = "$nrFallbacks Fallbacks",
-                        valueColor = if (nrFallbacks > 0) telemetryColors.fair else telemetryColors.excellent,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                NocHairlineDivider(verticalPadding = 12.dp)
-                Text(
-                    text = s.ptLiveEventsTitle,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-
-                eventLogs.take(5).forEach { log ->
+                    Spacer(modifier = Modifier.height(10.dp))
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
+                            TelemetryKeyValueRow("عدد تنقلات الأبراج", "$handoverCount Handovers", if (handoverCount > 5) telemetryColors.poor else telemetryColors.excellent, true)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            TelemetryKeyValueRow("هبوط 5G إلى 4G", "$nrFallbacks Fallbacks", if (nrFallbacks > 0) telemetryColors.fair else telemetryColors.excellent, true)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "سجل الأحداث وتغيرات الخلايا الحية:",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    eventLogs.take(5).forEach { log ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = log.title,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = if (log.isAlert) telemetryColors.poor else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = log.detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             Text(
-                                text = log.title,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                color = if (log.isAlert) telemetryColors.poor else MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = log.detail,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                text = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(log.timestampMillis)),
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(log.timestampMillis)),
-                            style = MaterialTheme.typography.labelSmall.tabularMono(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
@@ -1159,65 +1044,181 @@ fun ProfToolsScreen(
                 else -> telemetryColors.poor
             }
 
-            NocHudCard(
-                shape = MaterialTheme.shapes.large,
-                borderColor = gradeColor.copy(alpha = 0.45f),
-                accentBarColor = gradeColor
+            Card(
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                NocSectionHeader(
-                    title = s.profToolsBufferbloatTitle,
-                    icon = Icons.Rounded.Speed,
-                    iconTint = gradeColor,
-                    trailing = {
-                        NocStatusPill(
-                            text = "${s.ptGradePrefix} $bufferbloatGrade",
-                            color = gradeColor,
-                            showDot = false,
-                            isMono = true
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "اختبار تضخم المخازن (Bufferbloat)",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                        Text(
+                            text = "التقدير: $bufferbloatGrade",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = gradeColor
                         )
                     }
-                )
 
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = s.ptBufferbloatDesc,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "يقيس ارتفاع زمن الاستجابة (Latency) أثناء تحميل ورفع البيانات بالحد الأقصى للاتصال، لتقييم كفاءة طوابير الانتظار في المودم والبرج.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    NocKpiTile(
-                        label = s.ptIdlePingLabel,
-                        value = "$bufferbloatIdlePing ms",
-                        valueColor = telemetryColors.excellent,
-                        modifier = Modifier.weight(1f)
-                    )
-                    NocKpiTile(
-                        label = s.ptLoadedPingLabel,
-                        value = "$bufferbloatLoadedPing ms",
-                        valueColor = gradeColor,
-                        borderColor = gradeColor.copy(alpha = 0.35f),
-                        modifier = Modifier.weight(1f)
-                    )
+                    TelemetryKeyValueRow("زمن الاستجابة الخامل (Idle Ping)", "${bufferbloatIdlePing} ms", telemetryColors.excellent, true)
+                    TelemetryKeyValueRow("زمن الاستجابة تحت الحمل (Loaded Ping)", "${bufferbloatLoadedPing} ms", gradeColor, true)
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Button(
+                        onClick = ::runBufferbloatTest,
+                        enabled = !isRunningBufferTest,
+                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("run_bufferbloat_btn")
+                    ) {
+                        Text(if (isRunningBufferTest) "جاري اختبار تضخم المخازن..." else "بدء اختبار Bufferbloat تحت الضغط")
+                    }
                 }
+            }
+        }
 
-                Spacer(modifier = Modifier.height(12.dp))
-                Button(
-                    onClick = ::runBufferbloatTest,
-                    enabled = !isRunningBufferTest,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("run_bufferbloat_btn")
-                ) {
-                    Text(if (isRunningBufferTest) s.ptRunningBufferBtn else s.profToolsRunBufferbloatBtn)
+        // 6. Advanced Speed Test Simulator Card (TCP Handshake, Slow Start, Congestion)
+        item {
+            Card(
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "محاكي اختبار السرعة المتقدم (TCP & Congestion)",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "يستعرض مراحل الاتصال الحقيقية: مصافحة TCP، نمو النافذة الأسي (Slow Start)، وخوارزميات تجنب الازدحام (Congestion Avoidance).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = advTestStage,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "${(advTestProgress * 100).toInt()}%",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { advTestProgress.coerceAtLeast(0.01f) },
+                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.outlineVariant
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        TelemetryKeyValueRow("زمن المصافحة (TCP Handshake)", "${String.format(Locale.US, "%.1f", advTcpHandshakeMs)} ms", telemetryColors.excellent, true)
+                        TelemetryKeyValueRow("سرعة التنزيل (Download)", "${String.format(Locale.US, "%.1f", advDownloadMbps)} Mbps", telemetryColors.download, true)
+                        TelemetryKeyValueRow("سرعة الرفع (Upload)", "${String.format(Locale.US, "%.1f", advUploadMbps)} Mbps", telemetryColors.upload, true)
+                        TelemetryKeyValueRow("حالة النافذة (TCP Window)", if (isRunningAdvTest) "نشط (Active)" else "خامل (Idle)", MaterialTheme.colorScheme.onSurface, false)
+                    }
+
+                    if (advThroughputHistory.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "مخطط تدفق البيانات اللحظي عبر مراحل الاختبار:",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(95.dp)
+                                .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(8.dp))
+                                .padding(6.dp)
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val w = size.width
+                                val h = size.height
+                                val maxVal = (advThroughputHistory.maxOrNull() ?: 100f).coerceAtLeast(50f)
+                                val stepX = w / (advThroughputHistory.size - 1).coerceAtLeast(1)
+
+                                val path = Path()
+                                advThroughputHistory.forEachIndexed { index, v ->
+                                    val x = index * stepX
+                                    val ratio = (v / maxVal).coerceIn(0f, 1f)
+                                    val y = h - (ratio * h)
+                                    if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                                }
+
+                                drawPath(
+                                    path = path,
+                                    color = telemetryColors.download,
+                                    style = Stroke(width = 2.5.dp.toPx())
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Button(
+                        onClick = ::runAdvancedSpeedTest,
+                        enabled = !isRunningAdvTest,
+                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("run_adv_speed_test_btn")
+                    ) {
+                        Text(if (isRunningAdvTest) "جاري تشغيل الاختبار المتقدم..." else "بدء اختبار السرعة المتقدم (TCP Flow Test)")
+                    }
                 }
             }
         }
     }
 }
+

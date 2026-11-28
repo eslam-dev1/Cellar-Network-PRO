@@ -17,45 +17,38 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Assessment
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatterySaver
-import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -63,15 +56,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.BuildConfig
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.R
 import com.example.data.network.ControlLaunchOutcome
 import com.example.data.network.NetworkControlActions
 import com.example.ui.NetworkUiState
 import com.example.ui.components.TelemetryKeyValueRow
-import com.example.ui.i18n.appStrings
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalTelemetryColors
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     state: NetworkUiState,
@@ -79,6 +75,11 @@ fun SettingsScreen(
     onSetDefaultHost: (String) -> Unit,
     onSetUseMbps: (Boolean) -> Unit,
     onSetThemeMode: (String) -> Unit,
+    onSetDynamicColorEnabled: (Boolean) -> Unit = {},
+    onSetAmoledBlackEnabled: (Boolean) -> Unit = {},
+    onSetDynamicSunlightContrastMode: (String) -> Unit = {},
+    onSetSunlightLuxThreshold: (Float) -> Unit = {},
+    onSimulateAmbientLux: (Float?) -> Unit = {},
     onSetAutoBatterySaver: (Boolean) -> Unit,
     onSetLowBatteryThreshold: (Int) -> Unit,
     onSetForceBatterySaver: (Boolean) -> Unit,
@@ -95,14 +96,11 @@ fun SettingsScreen(
     onRefreshHomeWidgets: () -> Unit,
     onExportDiagnosticLogs: () -> Unit,
     onExportSignalSpots: () -> Unit,
+    onOpenBandLocking: () -> Unit = {},
     onShowMessage: (String) -> Unit,
-    onSetAiProvider: (String) -> Unit = {},
-    onSetOpenRouterApiKey: (String) -> Unit = {},
-    onSetOpenRouterModel: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val s = appStrings()
     val prefs = state.preferences
     val snapshot = state.telemetry
     val batterySaver = state.batterySaver
@@ -114,7 +112,7 @@ fun SettingsScreen(
     ) { granted ->
         onPermissionsUpdated()
         if (!granted) {
-            onShowMessage(s.settingsNotificationDeniedMsg)
+            onShowMessage("تم رفض إذن الإشعارات؛ ستستمر الاقتراحات بالظهور داخل التطبيق")
         }
     }
 
@@ -142,7 +140,7 @@ fun SettingsScreen(
                         Icon(Icons.Rounded.Timer, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = s.settingsRefreshTitle,
+                            text = "معدل تحديث القياسات الحية",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                         )
                     }
@@ -152,7 +150,7 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = prefs.refreshIntervalSec == sec,
                                 onClick = { onSetRefreshInterval(sec) },
-                                label = { Text("$sec ${s.secondsUnit}") },
+                                label = { Text("$sec ثانية") },
                                 modifier = Modifier.testTag("refresh_chip_$sec")
                             )
                         }
@@ -187,12 +185,12 @@ fun SettingsScreen(
                             Icon(Icons.Rounded.BatterySaver, contentDescription = null, tint = activeAccent)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = s.settingsBatteryTitle,
+                                text = "وضع توفير البطارية الذكي",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                             )
                         }
                         Text(
-                            text = if (batterySaver.isBatterySavingActive) s.activeNow else s.standard,
+                            text = if (batterySaver.isBatterySavingActive) "نشط الآن" else "قياسي",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                             color = activeAccent
                         )
@@ -200,18 +198,22 @@ fun SettingsScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
                     TelemetryKeyValueRow(
-                        label = s.settingsBatteryStatusLabel,
+                        label = "حالة البطارية والطاقة",
                         value = batterySaver.triggerReason,
                         valueColor = activeAccent,
                         isMonoValue = false
                     )
                     TelemetryKeyValueRow(
-                        label = s.settingsEffectiveScanLabel,
-                        value = "${s.everyPrefix} ${batterySaver.effectiveScanIntervalSec} ${s.secondsUnit}"
+                        label = "فحص الإشارة الفعلي",
+                        value = "كل ${batterySaver.effectiveScanIntervalSec} ثانية"
                     )
                     TelemetryKeyValueRow(
-                        label = s.settingsLocationIntervalLabel,
-                        value = if (batterySaver.isBatterySavingActive) s.settingsLocLowPower else s.settingsLocStandard,
+                        label = "تحديث البيانات بالخلفية",
+                        value = "كل ${batterySaver.effectiveBackgroundSyncIntervalSec} ثانية"
+                    )
+                    TelemetryKeyValueRow(
+                        label = "تحديث الموقع بالخلفية",
+                        value = if (batterySaver.isBatterySavingActive) "كل 30ث (50م) • منخفض الطاقة" else "كل 4ث (5م) • قياسي",
                         isMonoValue = false
                     )
 
@@ -224,11 +226,11 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = s.settingsAutoBatteryTitle,
+                                text = "تفعيل تلقائي عند انخفاض الشحن",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                             )
                             Text(
-                                text = s.settingsAutoBatteryDesc,
+                                text = "يقلل وتيرة المسح والموقع تلقائياً عند انخفاض البطارية أو تفعيل موفر الطاقة بالنظام",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -242,7 +244,7 @@ fun SettingsScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = s.settingsBatteryThresholdLabel,
+                        text = "عتبة انخفاض البطارية للتفعيل التلقائي",
                         style = MaterialTheme.typography.labelLarge
                     )
                     Spacer(modifier = Modifier.height(6.dp))
@@ -266,11 +268,11 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = s.settingsForceBatteryTitle,
+                                text = "فرض وضع التوفير يدوياً",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                             )
                             Text(
-                                text = s.settingsForceBatteryDesc,
+                                text = "تشغيل التوفير المستمر بغض النظر عن نسبة الشحن",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -311,7 +313,7 @@ fun SettingsScreen(
                             Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = watchdogAccent)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = s.settingsAutoSwitchTitle,
+                                text = "مراقب التبديل التلقائي للإشارة",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                             )
                         }
@@ -324,19 +326,19 @@ fun SettingsScreen(
 
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = s.settingsAutoSwitchDesc,
+                        text = "يرسل إشعاراً واقتراحاً ذكياً للتبديل إلى نمط شبكة بديل عند هبوط الإشارة دون العتبة الحرجة لأكثر من المدة المحددة.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(8.dp))
 
                     TelemetryKeyValueRow(
-                        label = s.settingsMonitorStatusLabel,
+                        label = "حالة المراقب الحالية",
                         value = when {
-                            !prefs.autoSwitchMonitorEnabled -> s.stopped
-                            autoSwitch.isAlertVisible -> "${s.settingsAlertActive} (${autoSwitch.currentDbm ?: "--"} dBm)"
-                            autoSwitch.isBelowThreshold -> "${s.settingsSustainedDrop} ${autoSwitch.lowSignalElapsedSec}/${autoSwitch.thresholdDurationSec}${s.resetSecondsShort}"
-                            else -> "${s.settingsSignalStable} (${autoSwitch.currentDbm ?: "--"} dBm)"
+                            !prefs.autoSwitchMonitorEnabled -> "متوقف"
+                            autoSwitch.isAlertVisible -> "تنبيه نشط (${autoSwitch.currentDbm ?: "--"} dBm)"
+                            autoSwitch.isBelowThreshold -> "ضعف مستمر ${autoSwitch.lowSignalElapsedSec}/${autoSwitch.thresholdDurationSec}ث"
+                            else -> "إشارة مستقرة (${autoSwitch.currentDbm ?: "--"} dBm)"
                         },
                         valueColor = watchdogAccent,
                         isMonoValue = false
@@ -344,7 +346,7 @@ fun SettingsScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = s.settingsCriticalDbmLabel,
+                        text = "عتبة الإشارة الحرجة (dBm)",
                         style = MaterialTheme.typography.labelLarge
                     )
                     Spacer(modifier = Modifier.height(6.dp))
@@ -362,7 +364,7 @@ fun SettingsScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = s.settingsCriticalDurationLabel,
+                        text = "مدة الاستمرار قبل إطلاق الاقتراح",
                         style = MaterialTheme.typography.labelLarge
                     )
                     Spacer(modifier = Modifier.height(6.dp))
@@ -372,7 +374,7 @@ fun SettingsScreen(
                                 selected = prefs.criticalSignalDurationSec == sec,
                                 enabled = prefs.autoSwitchMonitorEnabled,
                                 onClick = { onSetCriticalSignalDurationSec(sec) },
-                                label = { Text("$sec ${s.secondsUnit}") },
+                                label = { Text("$sec ثانية") },
                                 modifier = Modifier.testTag("critical_duration_chip_$sec")
                             )
                         }
@@ -396,14 +398,14 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Column {
                                 Text(
-                                    text = s.settingsSysNotificationsTitle,
+                                    text = "إشعارات النظام عند ضعف الإشارة",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                                 )
                                 Text(
                                     text = if (autoSwitch.hasNotificationPermission) {
-                                        s.settingsSysNotificationsDescGranted
+                                        "إرسال إشعار فوري مع زر التبديل السريع"
                                     } else {
-                                        s.settingsSysNotificationsDescDenied
+                                        "يتطلب منح إذن الإشعارات على أندرويد 13+"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -443,11 +445,11 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Column {
                                 Text(
-                                    text = s.settingsCriticalSoundTitle,
+                                    text = "صوت التنبيه الحرج (تنبيه الجيب)",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                                 )
                                 Text(
-                                    text = s.settingsCriticalSoundDesc,
+                                    text = "تشغيل نغمة تنبيه مسموعة فور هبوط الإشارة دون العتبة الحرجة",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -479,11 +481,11 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Column {
                                 Text(
-                                    text = s.settingsCriticalVibTitle,
+                                    text = "اهتزاز متعدد النبضات (Vibration)",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                                 )
                                 Text(
-                                    text = s.settingsCriticalVibDesc,
+                                    text = "نمط اهتزاز واضح ومتكرر لتنبيهك أثناء وجود الهاتف في الجيب",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -504,13 +506,13 @@ fun SettingsScreen(
                             onShowMessage(
                                 when {
                                     prefs.criticalSignalSoundEnabled && prefs.criticalSignalVibrationEnabled ->
-                                        s.settingsPocketTestSoundVibMsg
+                                        "تم تشغيل تجربة الصوت والاهتزاز"
                                     prefs.criticalSignalSoundEnabled ->
-                                        s.settingsPocketTestSoundMsg
+                                        "تم تشغيل تجربة الصوت للتنبيه"
                                     prefs.criticalSignalVibrationEnabled ->
-                                        s.settingsPocketTestVibMsg
+                                        "تم تشغيل تجربة الاهتزاز للتنبيه"
                                     else ->
-                                        s.settingsPocketTestNoneMsg
+                                        "فعّل الصوت أو الاهتزاز أولاً لتجربة التنبيه"
                                 }
                             )
                         },
@@ -520,7 +522,7 @@ fun SettingsScreen(
                             .minimumInteractiveComponentSize()
                             .testTag("test_pocket_alert_button")
                     ) {
-                        Text(s.settingsTestPocketAlertBtn)
+                        Text("تجربة الصوت والاهتزاز للتنبيه الحرج")
                     }
 
                     if (!autoSwitch.hasNotificationPermission &&
@@ -536,8 +538,83 @@ fun SettingsScreen(
                                 .minimumInteractiveComponentSize()
                                 .testTag("grant_notifications_permission_button")
                         ) {
-                            Text(s.settingsGrantNotificationsBtn)
+                            Text("منح إذن إشعارات التنبيه")
                         }
+                    }
+                }
+            }
+        }
+
+        // 1.9 Advanced Radio Band Locking
+        item {
+            val lockedBands = prefs.lockedFrequencyBandIds
+            val isBandLockActive = lockedBands.isNotEmpty()
+            val bandAccent = if (isBandLockActive) MaterialTheme.colorScheme.primary else telemetryColors.excellent
+            val activeBandLabel = snapshot.fieldTest.servingCell?.bandLabel ?: "--"
+
+            Card(
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(
+                    1.dp,
+                    if (isBandLockActive) bandAccent.copy(alpha = 0.55f)
+                    else MaterialTheme.colorScheme.outlineVariant
+                )
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Tune, contentDescription = null, tint = bandAccent)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.band_locking_title),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                        Text(
+                            text = if (isBandLockActive) "مقفل (${lockedBands.size})" else "تلقائي",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = bandAccent
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "إعدادات راديو متقدمة لتثبيت نطاقات تردد محددة (مثل B28 و B20 و B3 و n78) لتحسين الثبات، مع دليل تفصيلي لمميزات وعيوب كل نطاق.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    TelemetryKeyValueRow(
+                        label = "النطاقات المحددة",
+                        value = if (isBandLockActive) lockedBands.sorted().joinToString(" + ") else "تلقائي (غير مقفل)",
+                        valueColor = bandAccent,
+                        isMonoValue = isBandLockActive
+                    )
+                    TelemetryKeyValueRow(
+                        label = "النطاق العامل حالياً",
+                        value = activeBandLabel
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = onOpenBandLocking,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("open_band_locking_settings_btn")
+                    ) {
+                        Icon(Icons.Rounded.Tune, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("فتح إعدادات تثبيت النطاقات")
                     }
                 }
             }
@@ -561,11 +638,11 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Column {
                                 Text(
-                                    text = s.settingsSpeedMbpsTitle,
+                                    text = "عرض السرعة بوحدة Mbps",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                                 )
                                 Text(
-                                    text = s.settingsSpeedMbpsDesc,
+                                    text = "إلغاء التحديد لعرض السرعة بوحدة KB/s",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -580,7 +657,7 @@ fun SettingsScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = s.settingsDefaultServerLabel,
+                        text = "خادم الفحص الافتراضي",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -592,171 +669,6 @@ fun SettingsScreen(
                                 label = { Text(host) },
                                 modifier = Modifier.testTag("default_host_chip_$host")
                             )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2.5 AI & OpenRouter Engine Settings
-        item {
-            var customApiKey by remember(prefs.openRouterApiKey) { mutableStateOf(prefs.openRouterApiKey) }
-            val hasBuildConfigKey = BuildConfig.OPENROUTER_API_KEY.isNotBlank()
-            val hasEffectiveKey = prefs.openRouterApiKey.isNotBlank() || hasBuildConfigKey
-
-            Card(
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = s.settingsAiProviderTitle,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = s.settingsAiProviderDesc,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = prefs.aiProvider == "gemini",
-                            onClick = { onSetAiProvider("gemini") },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
-                            },
-                            label = { Text("Google Gemini") },
-                            modifier = Modifier.testTag("provider_chip_gemini")
-                        )
-                        FilterChip(
-                            selected = prefs.aiProvider == "openrouter",
-                            onClick = { onSetAiProvider("openrouter") },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Hub, contentDescription = null)
-                            },
-                            label = { Text("OpenRouter API") },
-                            modifier = Modifier.testTag("provider_chip_openrouter")
-                        )
-                    }
-
-                    if (prefs.aiProvider == "openrouter") {
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = s.settingsOpenRouterKeyTitle,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = when {
-                                prefs.openRouterApiKey.isNotBlank() -> s.settingsOpenRouterKeyLocal
-                                hasBuildConfigKey -> s.settingsOpenRouterKeySecrets
-                                else -> s.settingsOpenRouterKeyPrompt
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (hasEffectiveKey) telemetryColors.excellent else telemetryColors.fair
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        OutlinedTextField(
-                            value = customApiKey,
-                            onValueChange = { customApiKey = it },
-                            label = { Text(s.settingsOpenRouterKeyLabel) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Key, contentDescription = null)
-                            },
-                            trailingIcon = {
-                                if (customApiKey.isNotBlank()) {
-                                    IconButton(onClick = { customApiKey = "" }) {
-                                        Icon(Icons.Rounded.Clear, contentDescription = s.clear)
-                                    }
-                                }
-                            },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("openrouter_api_key_input")
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = {
-                                    onSetOpenRouterApiKey(customApiKey.trim())
-                                    onShowMessage(s.settingsKeySavedMsg)
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("save_openrouter_key_button")
-                            ) {
-                                Icon(Icons.Rounded.Save, contentDescription = null)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(s.settingsSaveKeyBtn)
-                            }
-
-                            if (prefs.openRouterApiKey.isNotBlank()) {
-                                OutlinedButton(
-                                    onClick = {
-                                        customApiKey = ""
-                                        onSetOpenRouterApiKey("")
-                                        onShowMessage(s.settingsKeyClearedMsg)
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("clear_openrouter_key_button")
-                                ) {
-                                    Text(s.settingsClearCustomKeyBtn)
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = s.settingsOpenRouterModelTitle,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "${s.settingsActiveModelPrefix} ${prefs.openRouterModel}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        val models = listOf(
-                            "meta-llama/llama-3.3-70b-instruct" to "Llama 3.3 70B",
-                            "anthropic/claude-3.5-sonnet" to "Claude 3.5 Sonnet",
-                            "openai/gpt-4o-mini" to "GPT-4o Mini",
-                            "deepseek/deepseek-chat" to "DeepSeek V3",
-                            "meta-llama/llama-3.2-3b-instruct:free" to "Llama 3.2 Free"
-                        )
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            models.forEach { (modelId, label) ->
-                                FilterChip(
-                                    selected = prefs.openRouterModel == modelId,
-                                    onClick = { onSetOpenRouterModel(modelId) },
-                                    label = { Text(label) },
-                                    modifier = Modifier.testTag("model_chip_${modelId.replace('/', '_').replace(':', '_')}")
-                                )
-                            }
                         }
                     }
                 }
@@ -775,26 +687,238 @@ fun SettingsScreen(
                         Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = s.settingsThemeTitle,
+                            text = "مظهر لوحة العمليات (Theme)",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                         )
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("dark" to s.settingsThemeDark, "light" to s.settingsThemeLight, "system" to s.settingsThemeSystem).forEach { (mode, label) ->
+                        listOf("dark" to "داكن NOC", "light" to "فاتح", "system" to "تلقائي").forEach { (mode, label) ->
                             FilterChip(
                                 selected = prefs.themeMode == mode,
+                                enabled = !prefs.amoledBlackEnabled,
                                 onClick = { onSetThemeMode(mode) },
                                 label = { Text(label) },
                                 modifier = Modifier.testTag("theme_chip_$mode")
                             )
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "فرض النمط الداكن الكامل (AMOLED Black)",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "خلفية سوداء نقية (#000000) لتقليل استهلاك شاشات OLED مع حواف وتباين عالٍ للعناصر",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = prefs.amoledBlackEnabled,
+                            onCheckedChange = onSetAmoledBlackEnabled,
+                            modifier = Modifier.testTag("amoled_black_switch")
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "الألوان الديناميكية (Material You)",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (supportsDynamicColor) {
+                                    "تكييف ألوان الأزرار والعناصر مع خلفية الجهاز مع الحفاظ على الهوية الداكنة لـ NOC"
+                                } else {
+                                    "يتطلب نظام Android 12 أو أحدث لتطبيق ألوان الخلفية تلقائياً"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = prefs.dynamicColorEnabled && supportsDynamicColor,
+                            onCheckedChange = onSetDynamicColorEnabled,
+                            enabled = supportsDynamicColor,
+                            modifier = Modifier.testTag("dynamic_color_switch")
+                        )
+                    }
                 }
             }
         }
 
-        // 3.5 App Language Selection (Arabic, English, Chinese, Russian, Hindi, Spanish, Turkish, French)
+        // 3.2 Dynamic Sunlight Contrast System (Accessibility under direct sunlight)
+        item {
+            val sunlight = state.sunlightStatus
+            Card(
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(
+                    width = if (sunlight.isHighContrastActive) 1.5.dp else 1.dp,
+                    color = if (sunlight.isHighContrastActive) telemetryColors.fair else MaterialTheme.colorScheme.outlineVariant
+                ),
+                modifier = Modifier.testTag("dynamic_sunlight_contrast_card")
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(
+                                Icons.Rounded.WbSunny,
+                                contentDescription = stringResource(R.string.dynamic_contrast_title),
+                                tint = if (sunlight.isHighContrastActive) telemetryColors.fair else MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.dynamic_contrast_title),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (sunlight.isHighContrastActive) {
+                                telemetryColors.fair.copy(alpha = 0.2f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            }
+                        ) {
+                            Text(
+                                text = if (sunlight.isHighContrastActive) "تباين عالٍ نشط" else "الوضع القياسي",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (sunlight.isHighContrastActive) telemetryColors.fair else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.dynamic_contrast_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            "auto" to stringResource(R.string.dynamic_contrast_auto),
+                            "forced" to stringResource(R.string.dynamic_contrast_forced),
+                            "off" to stringResource(R.string.dynamic_contrast_off)
+                        ).forEach { (modeKey, modeLabel) ->
+                            FilterChip(
+                                selected = prefs.dynamicSunlightContrastMode == modeKey,
+                                onClick = { onSetDynamicSunlightContrastMode(modeKey) },
+                                label = { Text(modeLabel) },
+                                modifier = Modifier.testTag("sunlight_mode_chip_$modeKey")
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.dynamic_contrast_lux_label),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        val luxStr = sunlight.currentLux?.let { "${it.toInt()} Lux" }
+                            ?: if (sunlight.isSensorAvailable) "بانتظار القراءة..." else "الحساس غير متوفر (محاكاة متاحة)"
+                        Text(
+                            text = luxStr,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (sunlight.isSunlightDetected) telemetryColors.fair else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.testTag("sunlight_live_lux_text")
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.dynamic_contrast_threshold_label),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "${prefs.sunlightLuxThreshold.toInt()} Lux",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Slider(
+                        value = prefs.sunlightLuxThreshold,
+                        onValueChange = onSetSunlightLuxThreshold,
+                        valueRange = 3000f..30000f,
+                        steps = 8,
+                        enabled = prefs.dynamicSunlightContrastMode == "auto",
+                        modifier = Modifier.testTag("sunlight_lux_threshold_slider")
+                    )
+
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { onSimulateAmbientLux(18500f) },
+                            modifier = Modifier.weight(1f).testTag("btn_simulate_sunlight")
+                        ) {
+                            Text("اختبار ضوء شمس (18,500 Lux)")
+                        }
+                        OutlinedButton(
+                            onClick = { onSimulateAmbientLux(320f) },
+                            modifier = Modifier.weight(1f).testTag("btn_simulate_indoor")
+                        ) {
+                            Text("اختبار إضاءة داخلية")
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3.5 App Language Selection (Arabic, English, Chinese, Russian)
         item {
             Card(
                 shape = MaterialTheme.shapes.medium,
@@ -806,27 +930,21 @@ fun SettingsScreen(
                         Icon(Icons.Rounded.Translate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = s.settingsLanguageTitle,
+                            text = "لغة التطبيق (Language)",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                         )
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         listOf(
-                            "system" to s.settingsLanguageAuto,
+                            "system" to "تلقائي",
                             "ar" to "العربية",
                             "en" to "English",
                             "zh" to "中文",
-                            "ru" to "Русский",
-                            "hi" to "हिन्दी",
-                            "es" to "Español",
-                            "tr" to "Türkçe",
-                            "fr" to "Français"
+                            "ru" to "Русский"
                         ).forEach { (code, label) ->
                             FilterChip(
                                 selected = prefs.appLanguage == code,
@@ -852,26 +970,26 @@ fun SettingsScreen(
                         Icon(Icons.Rounded.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = s.settingsPermissionsTitle,
+                            text = "حالة أذونات الشبكة",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     TelemetryKeyValueRow(
-                        label = s.settingsPermPhoneLabel,
-                        value = if (snapshot.hasPhonePermission) s.granted else s.notGranted,
+                        label = "حالة الهاتف والشريحة (READ_PHONE_STATE)",
+                        value = if (snapshot.hasPhonePermission) "ممنوح" else "غير ممنوح",
                         valueColor = if (snapshot.hasPhonePermission) telemetryColors.excellent else telemetryColors.fair,
                         isMonoValue = false
                     )
                     TelemetryKeyValueRow(
-                        label = s.settingsPermLocationLabel,
-                        value = if (snapshot.hasCoarseLocationPermission) s.granted else s.notGranted,
+                        label = "الموقع التقريبي للأبراج (COARSE_LOCATION)",
+                        value = if (snapshot.hasCoarseLocationPermission) "ممنوح" else "غير ممنوح",
                         valueColor = if (snapshot.hasCoarseLocationPermission) telemetryColors.excellent else telemetryColors.fair,
                         isMonoValue = false
                     )
                     TelemetryKeyValueRow(
-                        label = s.settingsPermUsageLabel,
-                        value = if (state.dataUsage.hasUsageAccess) s.granted else s.notGranted,
+                        label = "إحصائيات استهلاك التطبيقات (USAGE_STATS)",
+                        value = if (state.dataUsage.hasUsageAccess) "ممنوح" else "غير ممنوح",
                         valueColor = if (state.dataUsage.hasUsageAccess) telemetryColors.excellent else telemetryColors.fair,
                         isMonoValue = false
                     )
@@ -891,7 +1009,7 @@ fun SettingsScreen(
                                 .minimumInteractiveComponentSize()
                                 .testTag("settings_open_usage_access_button")
                         ) {
-                            Text(s.settingsGrantUsageAccessBtn)
+                            Text("منح صلاحية الوصول لإحصائيات الاستخدام")
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                     }
@@ -909,7 +1027,7 @@ fun SettingsScreen(
                             .minimumInteractiveComponentSize()
                             .testTag("open_app_settings_button")
                     ) {
-                        Text(s.settingsManagePermissionsBtn)
+                        Text("إدارة الأذونات من إعدادات النظام")
                     }
                 }
             }
@@ -930,11 +1048,7 @@ fun SettingsScreen(
                 } catch (_: Exception) {
                     false
                 }
-            val bgSyncIntervalSec = if (batterySaver.isBatterySavingActive) {
-                45
-            } else {
-                maxOf(prefs.refreshIntervalSec * 5, 10)
-            }
+            val bgSyncIntervalSec = batterySaver.effectiveBackgroundSyncIntervalSec
 
             Card(
                 shape = MaterialTheme.shapes.medium,
@@ -955,19 +1069,19 @@ fun SettingsScreen(
                             Icon(Icons.Rounded.Widgets, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = s.settingsWidgetTitle,
+                                text = "الودجت والمراقبة بالخلفية",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                             )
                         }
                         Text(
-                            text = if (state.isBackgroundServiceRunning) s.runningService else s.stopped,
+                            text = if (state.isBackgroundServiceRunning) "خدمة نشطة" else "متوقفة",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                             color = if (state.isBackgroundServiceRunning) telemetryColors.excellent else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = s.settingsWidgetDesc,
+                        text = "تشغّل خدمة أمامية (Foreground Service) لتحديث قوة الإشارة (dBm ونوع الشبكة والمشغل) وآخر فحص سرعة تلقائياً على الودجت حتى بعد إغلاق التطبيق، مع احترام فترات توفير البطارية.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -980,14 +1094,14 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = s.settingsWidgetBgToggleTitle,
+                                text = "تحديث الودجت تلقائياً في الخلفية",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                             )
                             Text(
                                 text = if (batterySaver.isBatterySavingActive) {
-                                    "${s.settingsWidgetBgSyncSavingPrefix} $bgSyncIntervalSec ${s.secondsUnit}"
+                                    "توفير الطاقة نشط: مزامنة كل $bgSyncIntervalSec ثانية"
                                 } else {
-                                    "${s.settingsWidgetBgStandard}: $bgSyncIntervalSec ${s.secondsUnit} • ${s.settingsWidgetBgSyncStandardNote}"
+                                    "الوضع القياسي: مزامنة كل $bgSyncIntervalSec ثانية وعند تغيّر الإشارة أو السرعة"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (batterySaver.isBatterySavingActive) telemetryColors.fair else MaterialTheme.colorScheme.onSurfaceVariant
@@ -1009,14 +1123,14 @@ fun SettingsScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
                     TelemetryKeyValueRow(
-                        label = s.settingsWidgetCountLabel,
-                        value = if (placedCount > 0) "$placedCount ${s.settingsWidgetCountActive}" else s.settingsWidgetCountNone,
+                        label = "عدد الودجت المثبتة حالياً",
+                        value = if (placedCount > 0) "$placedCount نشط" else "غير مضاف بعد",
                         valueColor = if (placedCount > 0) telemetryColors.excellent else MaterialTheme.colorScheme.onSurfaceVariant,
                         isMonoValue = false
                     )
                     TelemetryKeyValueRow(
-                        label = s.settingsWidgetIntervalLabel,
-                        value = if (prefs.backgroundMonitoringEnabled) "${s.everyPrefix} $bgSyncIntervalSec ${s.secondsUnit}" else s.settingsWidgetManual,
+                        label = "فاصل المزامنة الخلفية الفعلي",
+                        value = if (prefs.backgroundMonitoringEnabled) "كل $bgSyncIntervalSec ثانية" else "تحديث يدوي من الودجت",
                         valueColor = if (batterySaver.isBatterySavingActive && prefs.backgroundMonitoringEnabled) telemetryColors.fair else MaterialTheme.colorScheme.onSurface,
                         isMonoValue = false
                     )
@@ -1031,8 +1145,8 @@ fun SettingsScreen(
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                         val requested = appWidgetManager.requestPinAppWidget(widgetComponent, null, null)
                                         onShowMessage(
-                                            if (requested) s.settingsPinWidgetSentMsg
-                                            else s.settingsPinWidgetManualMsg
+                                            if (requested) "تم إرسال طلب إضافة الودجت للشاشة الرئيسية"
+                                            else "أضف الودجت بالضغط مطولاً على الشاشة الرئيسية"
                                         )
                                     }
                                 },
@@ -1041,20 +1155,20 @@ fun SettingsScreen(
                                     .minimumInteractiveComponentSize()
                                     .testTag("pin_home_widget_button")
                             ) {
-                                Text(s.settingsPinWidgetBtn)
+                                Text("إضافة للشاشة")
                             }
                         }
                         OutlinedButton(
                             onClick = {
                                 onRefreshHomeWidgets()
-                                onShowMessage(s.settingsWidgetUpdatedMsg)
+                                onShowMessage("تم تحديث بيانات الودجت")
                             },
                             modifier = Modifier
                                 .weight(1f)
                                 .minimumInteractiveComponentSize()
                                 .testTag("refresh_home_widget_button")
                         ) {
-                            Text(s.settingsRefreshWidgetBtn)
+                            Text("تحديث الودجت")
                         }
                     }
                 }
@@ -1077,13 +1191,13 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = s.settingsExportTitle,
+                            text = "تصدير التقارير وسجلات التشخيص (CSV)",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = s.settingsExportDesc,
+                        text = "شارك سجلات اختبارات السرعة والتشخيص ومواقع خريطة التغطية لتقديم تقارير احترافية لشركة الاتصالات أو الاحتفاظ بسجلك.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1095,26 +1209,26 @@ fun SettingsScreen(
                         Button(
                             onClick = {
                                 onExportDiagnosticLogs()
-                                onShowMessage(s.settingsExportLogsToast)
+                                onShowMessage("جارٍ تجهيز ملف CSV لسجلات التشخيص...")
                             },
                             modifier = Modifier
                                 .weight(1f)
                                 .minimumInteractiveComponentSize()
                                 .testTag("export_diagnostic_logs_button")
                         ) {
-                            Text(s.settingsExportLogsBtn)
+                            Text("تصدير سجل التشخيص")
                         }
                         OutlinedButton(
                             onClick = {
                                 onExportSignalSpots()
-                                onShowMessage(s.settingsExportSpotsToast)
+                                onShowMessage("جارٍ تجهيز ملف CSV لخريطة التغطية...")
                             },
                             modifier = Modifier
                                 .weight(1f)
                                 .minimumInteractiveComponentSize()
                                 .testTag("export_coverage_spots_button")
                         ) {
-                            Text(s.settingsExportSpotsBtn)
+                            Text("تصدير خريطة التغطية")
                         }
                     }
                 }
@@ -1133,13 +1247,13 @@ fun SettingsScreen(
                         Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = s.settingsAndroidNoteTitle,
+                            text = "حول صلاحيات أندرويد للشبكة",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = s.settingsAndroidNoteDesc,
+                        text = "يقيد نظام أندرويد التبديل الصامت لبيانات الجوال أو وضع الطيران أو قفل 4G/5G بدون صلاحيات النظام أو المشغل، لذلك توفر الأداة وصولاً فورياً ومباشراً إلى لوحات التحكم الرسمية وقائمة الراديو الخاصة بالنظام، إلى جانب مراقبة فورية وفحص حقيقي للاتصال.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

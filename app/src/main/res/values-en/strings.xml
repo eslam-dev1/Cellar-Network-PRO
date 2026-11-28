@@ -37,6 +37,19 @@
     <string name="cd_widget_speed">Speed test icon</string>
     <string name="field_test_mode_title">Field Test Mode</string>
     <string name="field_test_mode_subtitle">Real-time RF engineering details for towers, bandwidth, and carrier</string>
-    <string name="ai_analyst_title">AI Network Analyst</string>
-    <string name="ai_analyst_subtitle">Instant AI analysis of network performance, signal quality, and smart recommendations</string>
+    <string name="band_locking_title">Band Locking</string>
+    <string name="cd_speed_trend_chart">24-hour download and upload speed trend chart</string>
+    <string name="cd_spectrum_analyzer">RF spectrum analyzer and wireless interference display</string>
+    <string name="cd_rsrp_sinr_chart">Real-time RSRP and SINR line chart for the last 60 seconds</string>
+    <string name="cd_google_maps_towers">Google Maps view of nearby cell towers and coverage directions</string>
+    <string name="sim_comparison_title">Dual-SIM Comparison</string>
+    <string name="btn_back">Back</string>
+    <string name="dynamic_contrast_title">Dynamic Sunlight Contrast</string>
+    <string name="dynamic_contrast_subtitle">Dynamically boost text and icon contrast based on ambient light sensor lux levels</string>
+    <string name="sunlight_mode_badge">Direct Sunlight</string>
+    <string name="dynamic_contrast_auto">Auto (Light Sensor)</string>
+    <string name="dynamic_contrast_forced">Always High Contrast</string>
+    <string name="dynamic_contrast_off">Disabled (Normal)</string>
+    <string name="dynamic_contrast_lux_label">Live Sensor Lux:</string>
+    <string name="dynamic_contrast_threshold_label">Sunlight Activation Threshold:</string>
 </resources>

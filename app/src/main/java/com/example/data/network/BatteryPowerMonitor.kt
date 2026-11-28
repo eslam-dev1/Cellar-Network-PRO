@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.PowerManager
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +16,57 @@ data class BatteryPowerSnapshot(
     val isCharging: Boolean = false,
     val isSystemPowerSaveMode: Boolean = false
 )
+
+data class WidgetPushPolicy(
+    val minCooldownMs: Long,
+    val maxHeartbeatMs: Long,
+    val minDbmDelta: Int
+)
+
+object BatterySaverPolicy {
+    const val DEFAULT_LOW_BATTERY_THRESHOLD_PERCENT = 20
+    const val BATTERY_SAVER_BG_SYNC_INTERVAL_SEC = 45
+
+    fun isBatterySaverActive(
+        battery: BatteryPowerSnapshot,
+        autoEnabled: Boolean,
+        lowBatteryThresholdPercent: Int = DEFAULT_LOW_BATTERY_THRESHOLD_PERCENT,
+        forceMode: Boolean = false
+    ): Boolean {
+        if (forceMode) return true
+        if (!autoEnabled) return false
+        val isLowLevel = !battery.isCharging && battery.batteryPercent <= lowBatteryThresholdPercent
+        return isLowLevel || battery.isSystemPowerSaveMode
+    }
+
+    fun effectiveForegroundScanIntervalSec(
+        baseRefreshSec: Int,
+        isBatterySavingActive: Boolean
+    ): Int = if (isBatterySavingActive) {
+        maxOf(baseRefreshSec * 5, 10)
+    } else {
+        baseRefreshSec.coerceIn(1, 5)
+    }
+
+    fun effectiveBackgroundSyncIntervalSec(
+        baseRefreshSec: Int,
+        isBatterySavingActive: Boolean
+    ): Int = if (isBatterySavingActive) {
+        BATTERY_SAVER_BG_SYNC_INTERVAL_SEC
+    } else {
+        maxOf(baseRefreshSec * 5, 10)
+    }
+
+    fun effectiveLocationIntervalSec(isBatterySavingActive: Boolean): Int =
+        if (isBatterySavingActive) 30 else 4
+
+    fun effectiveWidgetPushPolicy(isBatterySavingActive: Boolean): WidgetPushPolicy =
+        if (isBatterySavingActive) {
+            WidgetPushPolicy(minCooldownMs = 25_000L, maxHeartbeatMs = 60_000L, minDbmDelta = 4)
+        } else {
+            WidgetPushPolicy(minCooldownMs = 5_000L, maxHeartbeatMs = 30_000L, minDbmDelta = 2)
+        }
+}
 
 class BatteryPowerMonitor(private val context: Context) {
 
@@ -33,7 +85,11 @@ class BatteryPowerMonitor(private val context: Context) {
             val batteryIntent = if (intent?.action == Intent.ACTION_BATTERY_CHANGED) {
                 intent
             } else {
-                context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                try {
+                    context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                } catch (_: Exception) {
+                    null
+                }
             }
             _batteryState.value = readCurrentState(batteryIntent)
         }
@@ -49,7 +105,12 @@ class BatteryPowerMonitor(private val context: Context) {
             addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
         }
-        val sticky = context.registerReceiver(receiver, filter)
+        val sticky = ContextCompat.registerReceiver(
+            context,
+            receiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         _batteryState.value = readCurrentState(sticky)
         registered = true
     }

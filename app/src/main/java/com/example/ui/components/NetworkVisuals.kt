@@ -45,14 +45,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.network.SignalQuality
-import com.example.ui.i18n.appStrings
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalTelemetryColors
-import com.example.ui.theme.tabularMono
 import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 @Composable
 fun SignalArcGauge(
@@ -62,7 +57,6 @@ fun SignalArcGauge(
     techLabel: String,
     modifier: Modifier = Modifier
 ) {
-    val s = appStrings()
     val telemetryColors = LocalTelemetryColors.current
     val normalizedFraction = when {
         signalDbm != null -> ((signalDbm + 130f) / 75f).coerceIn(0.05f, 1f)
@@ -83,7 +77,6 @@ fun SignalArcGauge(
         SignalQuality.NONE -> MaterialTheme.colorScheme.outline
     }
     val trackColor = MaterialTheme.colorScheme.outlineVariant
-    val tickColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
     val cdGauge = stringResource(R.string.cd_signal_gauge)
 
     Box(
@@ -93,45 +86,10 @@ fun SignalArcGauge(
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize().padding(10.dp)) {
-            val strokeWidth = 12.dp.toPx()
-            val diameter = size.minDimension - strokeWidth - 8.dp.toPx()
+            val strokeWidth = 14.dp.toPx()
+            val diameter = size.minDimension - strokeWidth
             val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
             val arcSize = Size(diameter, diameter)
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val outerRadius = diameter / 2f + strokeWidth * 0.65f
-            val innerBezelRadius = diameter / 2f - strokeWidth * 0.8f
-
-            // Subtle inner HUD bezel ring
-            drawCircle(
-                color = trackColor.copy(alpha = 0.65f),
-                radius = innerBezelRadius,
-                center = center,
-                style = Stroke(width = 1.dp.toPx())
-            )
-
-            // Outer RF dial calibration ticks along 150°..390°
-            val tickCount = 16
-            for (i in 0..tickCount) {
-                val deg = 150.0 + (240.0 * i / tickCount)
-                val rad = deg * PI / 180.0
-                val isMajor = i % 4 == 0
-                val tickLen = if (isMajor) 4.5.dp.toPx() else 2.5.dp.toPx()
-                val r1 = outerRadius - tickLen
-                val r2 = outerRadius
-                drawLine(
-                    color = if (i / tickCount.toFloat() <= animatedProgress) activeColor.copy(alpha = 0.7f) else tickColor,
-                    start = Offset(
-                        (center.x + r1 * cos(rad)).toFloat(),
-                        (center.y + r1 * sin(rad)).toFloat()
-                    ),
-                    end = Offset(
-                        (center.x + r2 * cos(rad)).toFloat(),
-                        (center.y + r2 * sin(rad)).toFloat()
-                    ),
-                    strokeWidth = if (isMajor) 1.5.dp.toPx() else 1.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
 
             // Background arc (240 degrees sweep starting at 150)
             drawArc(
@@ -144,10 +102,10 @@ fun SignalArcGauge(
                 style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
             )
 
-            // Active gradient arc
+            // Active glowing gradient arc
             drawArc(
                 brush = Brush.sweepGradient(
-                    colors = listOf(activeColor.copy(alpha = 0.55f), activeColor)
+                    colors = listOf(activeColor.copy(alpha = 0.65f), activeColor)
                 ),
                 startAngle = 150f,
                 sweepAngle = 240f * animatedProgress,
@@ -160,31 +118,28 @@ fun SignalArcGauge(
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Surface(
-                color = activeColor.copy(alpha = 0.14f),
+                color = activeColor.copy(alpha = 0.16f),
                 shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, activeColor.copy(alpha = 0.45f))
+                border = BorderStroke(1.dp, activeColor.copy(alpha = 0.5f))
             ) {
                 Text(
                     text = techLabel,
                     color = activeColor,
-                    style = MaterialTheme.typography.labelSmall.tabularMono().copy(fontWeight = FontWeight.Bold),
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp),
-                    maxLines = 1
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                 )
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = signalDbm?.let { "$it" } ?: "L$signalLevel",
-                style = MaterialTheme.typography.displaySmall.tabularMono().copy(
-                    fontSize = 28.sp,
-                    lineHeight = 32.sp,
-                    fontWeight = FontWeight.Bold
-                ),
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 28.sp,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = if (signalDbm != null) "dBm • ${quality.localizedLabel(s)}" else quality.localizedLabel(s),
-                style = MaterialTheme.typography.labelSmall.tabularMono().copy(fontWeight = FontWeight.SemiBold),
+                text = if (signalDbm != null) "dBm • ${quality.arabicLabel}" else quality.arabicLabel,
+                style = MaterialTheme.typography.labelMedium,
                 color = activeColor
             )
         }
@@ -199,8 +154,7 @@ fun LiveTelemetryChart(
     valueFormatter: (Float) -> String,
     modifier: Modifier = Modifier
 ) {
-    val s = appStrings()
-    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
     val cdChart = stringResource(R.string.cd_live_chart)
 
     if (values.size < 2) {
@@ -230,79 +184,74 @@ fun LiveTelemetryChart(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "${s.chartMaxPrefix} ${valueFormatter(maxVal)}",
-                style = MaterialTheme.typography.labelSmall.tabularMono(),
+                text = "الحد الأقصى: ${valueFormatter(maxVal)}",
+                fontFamily = JetBrainsMonoFontFamily,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "${s.chartCurrentPrefix} ${valueFormatter(latestVal)}",
-                style = MaterialTheme.typography.labelSmall.tabularMono().copy(fontWeight = FontWeight.Bold),
+                text = "الحالي: ${valueFormatter(latestVal)}",
+                fontFamily = JetBrainsMonoFontFamily,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = lineColor
             )
         }
         Spacer(modifier = Modifier.height(6.dp))
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = LocalTelemetryColors.current.hudPanel,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(130.dp)
+                .semantics { contentDescription = cdChart }
         ) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(130.dp)
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                    .semantics { contentDescription = cdChart }
-            ) {
-                val w = size.width
-                val h = size.height
-                val padTop = 8.dp.toPx()
-                val padBottom = 8.dp.toPx()
-                val usableH = (h - padTop - padBottom).coerceAtLeast(1f)
+            val w = size.width
+            val h = size.height
+            val padTop = 8.dp.toPx()
+            val padBottom = 8.dp.toPx()
+            val usableH = (h - padTop - padBottom).coerceAtLeast(1f)
 
-                // Horizontal reference lines
-                for (i in 0..3) {
-                    val y = padTop + (usableH * i / 3f)
-                    drawLine(
-                        color = gridColor,
-                        start = Offset(0f, y),
-                        end = Offset(w, y),
-                        strokeWidth = 1.dp.toPx()
-                    )
-                }
-
-                val linePath = Path()
-                val fillPath = Path()
-                val stepX = w / (values.size - 1).coerceAtLeast(1)
-
-                values.forEachIndexed { index, v ->
-                    val x = index * stepX
-                    val ratio = ((v - minVal) / (maxVal - minVal)).coerceIn(0f, 1f)
-                    val y = padTop + usableH * (1f - ratio)
-                    if (index == 0) {
-                        linePath.moveTo(x, y)
-                        fillPath.moveTo(x, h)
-                        fillPath.lineTo(x, y)
-                    } else {
-                        linePath.lineTo(x, y)
-                        fillPath.lineTo(x, y)
-                    }
-                }
-
-                fillPath.lineTo(w, h)
-                fillPath.close()
-
-                drawPath(
-                    path = fillPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(lineColor.copy(alpha = 0.28f), Color.Transparent)
-                    )
-                )
-                drawPath(
-                    path = linePath,
-                    color = lineColor,
-                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+            // Horizontal reference lines
+            for (i in 0..3) {
+                val y = padTop + (usableH * i / 3f)
+                drawLine(
+                    color = gridColor,
+                    start = Offset(0f, y),
+                    end = Offset(w, y),
+                    strokeWidth = 1.dp.toPx()
                 )
             }
+
+            val linePath = Path()
+            val fillPath = Path()
+            val stepX = w / (values.size - 1).coerceAtLeast(1)
+
+            values.forEachIndexed { index, v ->
+                val x = index * stepX
+                val ratio = ((v - minVal) / (maxVal - minVal)).coerceIn(0f, 1f)
+                val y = padTop + usableH * (1f - ratio)
+                if (index == 0) {
+                    linePath.moveTo(x, y)
+                    fillPath.moveTo(x, h)
+                    fillPath.lineTo(x, y)
+                } else {
+                    linePath.lineTo(x, y)
+                    fillPath.lineTo(x, y)
+                }
+            }
+
+            fillPath.lineTo(w, h)
+            fillPath.close()
+
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(lineColor.copy(alpha = 0.28f), Color.Transparent)
+                )
+            )
+            drawPath(
+                path = linePath,
+                color = lineColor,
+                style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+            )
         }
     }
 }
@@ -324,27 +273,26 @@ fun ControlActionTile(
             .testTag(testTag)
             .clickable(onClick = onClick),
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                color = accentColor.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.30f)),
-                modifier = Modifier.size(42.dp)
+                color = accentColor.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = title,
                         tint = accentColor,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -380,26 +328,23 @@ fun TelemetryKeyValueRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 5.dp),
+            .padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = value,
-            style = if (isMonoValue) {
-                MaterialTheme.typography.bodyMedium.tabularMono().copy(fontWeight = FontWeight.SemiBold)
-            } else {
-                MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontFeatureSettings = "tnum"
-                )
-            },
+            fontFamily = if (isMonoValue) JetBrainsMonoFontFamily else MaterialTheme.typography.bodyMedium.fontFamily,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
             color = valueColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

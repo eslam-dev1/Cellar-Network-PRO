@@ -37,6 +37,19 @@
     <string name="cd_widget_speed">أيقونة اختبار السرعة</string>
     <string name="field_test_mode_title">وضع الاختبار الميداني</string>
     <string name="field_test_mode_subtitle">تفاصيل هندسية لحظية للبرج، النطاق الترددي، والناقل</string>
-    <string name="ai_analyst_title">محلل شبكة الذكاء الاصطناعي</string>
-    <string name="ai_analyst_subtitle">تحليل فوري لأداء الشبكة، جودة الإشارة، وتقديم توصيات ذكية عبر Gemini AI</string>
+    <string name="band_locking_title">تثبيت نطاقات التردد (Band Lock)</string>
+    <string name="cd_speed_trend_chart">مخطط اتجاه سرعة التنزيل والرفع خلال آخر 24 ساعة</string>
+    <string name="cd_spectrum_analyzer">محلل الطيف الترددي وعرض التداخلات اللاسلكية</string>
+    <string name="cd_rsrp_sinr_chart">رسم بياني لحظي لقيم RSRP و SINR خلال آخر 60 ثانية</string>
+    <string name="cd_google_maps_towers">خريطة جوجل لمواقع الأبراج القريبة واتجاهات التغطية</string>
+    <string name="sim_comparison_title">مقارنة شريحتين SIM</string>
+    <string name="btn_back">العودة</string>
+    <string name="dynamic_contrast_title">التباين الديناميكي وضوء الشمس</string>
+    <string name="dynamic_contrast_subtitle">ضبط تباين النصوص والأيقونات تلقائياً حسب شدة الإضاءة وحساس الضوء الخارجي</string>
+    <string name="sunlight_mode_badge">ضوء شمس مباشر</string>
+    <string name="dynamic_contrast_auto">تلقائي بالحساس (موصى به)</string>
+    <string name="dynamic_contrast_forced">شديد التباين دائماً</string>
+    <string name="dynamic_contrast_off">معطل (النمط العادي)</string>
+    <string name="dynamic_contrast_lux_label">مستوى الحساس اللحظي:</string>
+    <string name="dynamic_contrast_threshold_label">عتبة تشغيل وضع الشمس:</string>
 </resources>

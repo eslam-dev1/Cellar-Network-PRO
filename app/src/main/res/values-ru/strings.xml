@@ -37,6 +37,19 @@
     <string name="cd_widget_speed">Иконка скорости</string>
     <string name="field_test_mode_title">Инженерный режим (Field Test)</string>
     <string name="field_test_mode_subtitle">Радиопараметры базовой станции, полосы и оператора в реальном времени</string>
-    <string name="ai_analyst_title">AI-аналитик сети</string>
-    <string name="ai_analyst_subtitle">Мгновенный AI-анализ производительности сети, уровня сигнала и умные рекомендации</string>
+    <string name="band_locking_title">Фиксация частотных диапазонов (Band Lock)</string>
+    <string name="cd_speed_trend_chart">График динамики скорости загрузки и отдачи за 24 часа</string>
+    <string name="cd_spectrum_analyzer">Анализатор радиоспектра и интерференции частот</string>
+    <string name="cd_rsrp_sinr_chart">График значений RSRP и SINR в реальном времени за 60 секунд</string>
+    <string name="cd_google_maps_towers">Карта Google с расположением ближайших вышек и направлением покрытия</string>
+    <string name="sim_comparison_title">Сравнение двух SIM-карт</string>
+    <string name="btn_back">Назад</string>
+    <string name="dynamic_contrast_title">Динамическая контрастность на солнце</string>
+    <string name="dynamic_contrast_subtitle">Автоматическое повышение контрастности текста и значков по датчику освещенности</string>
+    <string name="sunlight_mode_badge">Прямой солнечный свет</string>
+    <string name="dynamic_contrast_auto">Авто (Датчик света)</string>
+    <string name="dynamic_contrast_forced">Всегда высокая контрастность</string>
+    <string name="dynamic_contrast_off">Отключено (Стандарт)</string>
+    <string name="dynamic_contrast_lux_label">Текущая освещенность:</string>
+    <string name="dynamic_contrast_threshold_label">Порог активации на солнце:</string>
 </resources>
