@@ -23,3 +23,37 @@
 -keep class * implements androidx.glance.appwidget.action.ActionCallback {
     public <init>();
 }
+
+-keep class com.cellzing.networktools.widget.NetworkStatusWidgetReceiver { *; }
+-keep class com.cellzing.networktools.service.NetworkMonitorForegroundService { *; }
+
+# Room database and entities
+-keep class * extends androidx.room.RoomDatabase
+-keep @androidx.room.Entity class *
+-dontwarn androidx.room.paging.**
+
+# Google Play Services Maps & Location
+-keepattributes Signature,*Annotation*,InnerClasses,EnclosingMethod
+-keep class com.google.android.gms.maps.** { *; }
+-keep interface com.google.android.gms.maps.** { *; }
+-keep class com.google.maps.android.** { *; }
+-keep class com.google.android.gms.location.** { *; }
+-dontwarn com.google.android.gms.**
+
+# Coroutines & DataStore
+-keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
+-keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
+-dontwarn kotlinx.coroutines.**
+
+# OkHttp / Okio
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn org.conscrypt.**
+
+# Strip debug, verbose, and info logs in release builds
+-assumenosideeffects class android.util.Log {
+    public static boolean isLoggable(java.lang.String, int);
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

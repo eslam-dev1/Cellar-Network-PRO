@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "NetControl"
+rootProject.name = "CellZing"
 
 include(":app")
